@@ -233,3 +233,5 @@ Route::middleware(['auth', 'force.password.change', 'permission:approve device r
     Route::middleware(['auth', 'force.password.change', 'permission:view gadgets report'])->group(function () {
     Route::get('/labels/gadgets/report', [GadgetStickerController::class, 'report'])->name('labels.gadgets.report');
 });
+
+require __DIR__ . '/vip.php';

@@ -114,7 +114,7 @@
             $stations[] = ['group' => 'Main Gate', 'flat' => 'Check-Out', 'item' => 'Check-Out', 'url' => route('gate.checkout.index'), 'active' => $on('gate.checkout.*')];
         }
         if ($u->can('manage visitor devices')) {
-            $stations[] = ['group' => 'Entry', 'flat' => 'Entry', 'item' => 'Visitor devices', 'url' => route('entry.index'), 'active' => $on('entry.*') && ! $on('entry.staff.*')];
+            $stations[] = ['group' => 'Entry', 'flat' => 'Entry', 'item' => 'Visitor devices', 'url' => route('entry.index'), 'active' => $on('entry.*') && ! $on('entry.staff.*') && ! $on('entry.staff-out.*') && ! $on('entry.vips.*')];
         }
         if ($u->can('manage staff entry')) {
             $stations[] = ['group' => 'Entry', 'flat' => 'Staff devices', 'item' => 'Staff devices', 'url' => route('entry.staff.index'), 'active' => $on('entry.staff.*')];
@@ -175,6 +175,14 @@
             $pendingRequests = \App\Models\StaffDeviceRequest::where('status', 'pending')->count();
             $admin[] = ['group' => 'Staff devices', 'label' => 'Device requests' . ($pendingRequests ? " ({$pendingRequests})" : ''), 'url' => route('admin.device-requests.index'), 'active' => $on('admin.device-requests.*')];
         }
+
+        if ($u->can('manage staff entry')) {
+            $stations[] = ['group' => 'Entry', 'flat' => 'Staff VIPs', 'item' => 'Staff VIPs', 'url' => route('entry.vips.index'), 'active' => $on('entry.vips.*')];
+        }
+        if ($u->can('manage staff vips')) {
+            $admin[] = ['group' => 'People and access', 'label' => 'Staff VIPs', 'url' => route('admin.vips.index'), 'active' => $on('admin.vips.*')];
+        }
+        
         if ($isAdmin) {
             $admin[] = ['group' => 'People and access', 'label' => 'User access', 'url' => route('admin.report-access.index'), 'active' => $on('admin.report-access.*')];
             $admin[] = ['group' => 'Visitor setup', 'label' => 'Purposes of visit', 'url' => route('admin.purposes.index'), 'active' => $on('admin.purposes.*')];

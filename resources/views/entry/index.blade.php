@@ -70,6 +70,16 @@
                 <div class="tile-count">{{ $staffInside }} <span class="fs-6 fw-normal">inside</span></div>
             </a>
         </div>
+
+        <div class="col-6 col-lg-3">
+            <a href="{{ route('entry.vips.index') }}" class="tile" style="background: #6f42c1;">
+                <div>
+                    <div class="tile-title">Staff VIPs</div>
+                    <div class="tile-hint">One-click check-in and out</div>
+                </div>
+                <div class="tile-count">{{ \App\Models\StaffEntry::whereNull('checked_out_at')->whereHas('employee', fn ($e) => $e->where('is_vip', true))->count() }} <span class="fs-6 fw-normal">inside</span></div>
+            </a>
+        </div>
     @endif
 </div>
 

@@ -182,6 +182,9 @@
         if ($u->can('manage staff vips')) {
             $admin[] = ['group' => 'People and access', 'label' => 'Staff VIPs', 'url' => route('admin.vips.index'), 'active' => $on('admin.vips.*')];
         }
+        if ($u->can('manage vip visitors')) {
+            $stations[] = ['group' => 'Entry', 'flat' => 'VIP visitors', 'item' => 'VIP visitors', 'url' => route('vip.index'), 'active' => $on('vip.*')];
+        }
         
         if ($isAdmin) {
             $admin[] = ['group' => 'People and access', 'label' => 'User access', 'url' => route('admin.report-access.index'), 'active' => $on('admin.report-access.*')];
@@ -265,6 +268,7 @@
     @endauth
 
     <main class="container">
+    @includeWhen(auth()->check() && auth()->user()->can('view vip visits'), 'layouts._vip-banner')
         @if (session('success'))
             <div class="alert alert-success">{{ session('success') }}</div>
         @endif

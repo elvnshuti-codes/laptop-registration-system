@@ -34,6 +34,7 @@ class ReportAccess
         'verify gate items' => ['Verify items left at the gate', 'The Items to verify screen: approve belongings and arms left at the gate.'],
         'view gate items report' => ['Gate items accountability report', 'Who left arms and belongings, who collected them, and who verified the records.'],
         'view vip visits' => ['View VIP visits', 'See the names and movements of VIPs. Others see only a VIP count.'],
+        'manage vip visitors' => ['Register and check out VIP visitors', 'Register a VIP visit and check VIPs out at any checkpoint. Names show only with "View VIP visits".'],
     ];
 
     // How a person's screen behaves.

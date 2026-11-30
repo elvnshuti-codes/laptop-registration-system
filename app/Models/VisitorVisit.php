@@ -36,11 +36,24 @@ class VisitorVisit extends Model
         'document_returned_at',
         'entry_cleared_at',
         'entry_cleared_by',
+        'is_vip',
+        'vip_title',
+        'vip_host',
+        'vip_headcount',
+        'vip_source',
+        'vip_registered_by',
+        'vip_checked_out_by',
     ];
 
     // Every visit belongs to one area: standard_house, sample_house or rig.
     protected static function booted(): void
     {
+        // VIP visits are invisible to every ordinary list, count and report, so their names never leak.
+        // The VIP screens ask for them explicitly with withoutGlobalScope('hide_vip').
+        static::addGlobalScope('hide_vip', function ($query) {
+            $query->where('visitor_visits.is_vip', false);
+        });
+
         static::creating(function (VisitorVisit $visit) {
             $visit->site ??= $visit->for_sample_reception ? 'sample_house' : 'standard_house';
         });
@@ -48,6 +61,7 @@ class VisitorVisit extends Model
 
     protected $casts = [
         'for_sample_reception' => 'boolean',
+        'is_vip' => 'boolean',
     ];
 
     // A visit can have zero, one, or many devices registered against it (Standard House).
@@ -97,6 +111,9 @@ class VisitorVisit extends Model
     // Where is this visitor right now? One word the dashboards can show.
     public function stage(): string
     {
+        if ($this->is_vip) {
+            return $this->gate_checked_out_at ? 'Left' : 'VIP on site';
+        }
         if ($this->gate_checked_out_at) {
             return 'Left';
         }
@@ -138,6 +155,12 @@ class VisitorVisit extends Model
     public function waivers(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(\App\Models\VisitWaiver::class);
+    }
+
+    // Every car in a VIP's entourage.
+    public function vehicles(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(\App\Models\VisitVipVehicle::class);
     }
 
     public function detail(): \Illuminate\Database\Eloquent\Relations\HasOne

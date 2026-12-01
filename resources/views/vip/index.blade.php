@@ -11,7 +11,10 @@
                 <h3 class="mb-0">VIP visitors</h3>
                 <div class="text-muted">One registration covers Gate, Entry and Reception. A VIP can be checked out at any checkpoint.</div>
             </div>
-            <a href="{{ route('vip.create') }}" class="btn btn-primary btn-lg">Register a VIP</a>
+            <div class="d-flex gap-2">
+                <a href="{{ route('vip.booking.create') }}" class="btn btn-outline-primary btn-lg">Book a VIP</a>
+                <a href="{{ route('vip.create') }}" class="btn btn-primary btn-lg">Register a VIP</a>
+            </div>
         </div>
 
         @if ($errors->any())
@@ -19,6 +22,14 @@
                 <ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
             </div>
         @endif
+
+        <form method="GET" action="{{ route('vip.lookup') }}" class="mb-3">
+            <div class="input-group">
+                <input type="text" name="booking_code" class="form-control font-monospace"
+                       placeholder="Booked VIP arriving? Scan or type the booking code (BK-...)" autocomplete="off">
+                <button class="btn btn-success" type="submit">VIP arrived</button>
+            </div>
+        </form>
 
         <form method="GET" action="{{ route('vip.index') }}" class="mb-4">
             <div class="input-group">
@@ -30,6 +41,31 @@
                 @endif
             </div>
         </form>
+
+        @if ($expected->isNotEmpty())
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-header bg-white fw-semibold">Expected VIPs ({{ $expected->count() }})</div>
+                <div class="list-group list-group-flush">
+                    @foreach ($expected as $booking)
+                        <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="fw-semibold">{{ $canSee ? $booking->name . ' (' . $booking->vip_title . ')' : 'VIP booking' }}</div>
+                                <div class="small text-muted">
+                                    <span class="font-monospace">{{ $booking->booking_code }}</span>
+                                    &middot; {{ $booking->expected_date->format('d M Y') }}{{ $booking->expected_time ? ', ' . substr($booking->expected_time, 0, 5) : '' }}
+                                    &middot; host: {{ $booking->meeting_with }}
+                                </div>
+                            </div>
+                            <form method="POST" action="{{ route('vip.booking.cancel', $booking->id) }}"
+                                  onsubmit="return confirm('Cancel this VIP booking?');">
+                                @csrf
+                                <button class="btn btn-sm btn-outline-danger" type="submit">Cancel</button>
+                            </form>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
 
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-white fw-semibold">On site now ({{ $onSite->count() }})</div>

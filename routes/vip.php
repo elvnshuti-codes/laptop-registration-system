@@ -24,8 +24,18 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
     Route::middleware('permission:manage vip visitors')->prefix('vip')->name('vip.')->group(function () {
         Route::get('/', [VipVisitController::class, 'index'])->name('index');
         Route::get('/register', [VipVisitController::class, 'create'])->name('create');
+        Route::get('/lookup', [VipVisitController::class, 'lookup'])->name('lookup');
         Route::post('/register', [VipVisitController::class, 'store'])->name('store');
-        Route::get('/{id}/ticket', [VipVisitController::class, 'ticket'])->whereNumber('id')->name('ticket');
+        Route::get('/bookings/create', [VipVisitController::class, 'bookingCreate'])->name('booking.create');
+        Route::post('/bookings', [VipVisitController::class, 'bookingStore'])->name('booking.store');
+        Route::post('/bookings/{id}/cancel', [VipVisitController::class, 'bookingCancel'])->whereNumber('id')->name('booking.cancel');
         Route::post('/{id}/check-out', [VipVisitController::class, 'checkOut'])->whereNumber('id')->name('check-out');
+    });
+
+    // A booked VIP arrives at the Gate (or any checkpoint): the Gate officer needs no extra permission for this.
+    Route::middleware('permission:manage vip visitors|manage gate visitors')->prefix('vip')->name('vip.')->group(function () {
+        Route::get('/arrive/{code}', [VipVisitController::class, 'arrive'])->name('arrive');
+        Route::post('/arrive/{code}', [VipVisitController::class, 'arriveStore'])->name('arrive.store');
+        Route::get('/{id}/ticket', [VipVisitController::class, 'ticket'])->whereNumber('id')->name('ticket');
     });
 });

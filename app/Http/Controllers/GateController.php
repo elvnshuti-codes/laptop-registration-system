@@ -101,6 +101,12 @@ class GateController extends Controller
         $request->validate(['booking_code' => 'required|string|max:50']);
 
         $code = strtoupper(trim($request->input('booking_code')));
+
+        // A VIP booking is not checked in on the ordinary form: it has its own arrival page.
+        if (VisitorBooking::withoutGlobalScope('hide_vip')->where('is_vip', true)->where('booking_code', $code)->exists()) {
+            return redirect()->route('vip.arrive', $code);
+        }
+
         $booking = VisitorBooking::where('booking_code', $code)->first();
 
         if ($problem = $this->bookingProblem($booking)) {

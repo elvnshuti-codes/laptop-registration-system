@@ -12,6 +12,9 @@
         <div>
             <a href="{{ route('reception.index') }}" class="btn btn-light btn-sm">Back to reception</a>
             <a href="{{ route('reception.bookings.create') }}" class="btn btn-warning btn-sm">Pre-book a visitor</a>
+            @can('manage vip visitors')
+                <a href="{{ route('vip.booking.create') }}" class="btn btn-dark btn-sm">Book a VIP</a>
+            @endcan
         </div>
     </div>
 

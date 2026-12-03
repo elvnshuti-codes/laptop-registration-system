@@ -185,7 +185,10 @@
         if ($u->can('manage vip visitors')) {
             $stations[] = ['group' => 'Entry', 'flat' => 'VIP visitors', 'item' => 'VIP visitors', 'url' => route('vip.index'), 'active' => $on('vip.*')];
         }
-        
+    
+        if ($u->can('manage rig checkpoint')) {
+            $stations[] = ['group' => 'Rig', 'flat' => 'Rig', 'item' => 'Rig checkpoint', 'url' => route('rig.index'), 'active' => $on('rig.*')];
+        }
         if ($isAdmin) {
             $admin[] = ['group' => 'People and access', 'label' => 'User access', 'url' => route('admin.report-access.index'), 'active' => $on('admin.report-access.*')];
             $admin[] = ['group' => 'Visitor setup', 'label' => 'Purposes of visit', 'url' => route('admin.purposes.index'), 'active' => $on('admin.purposes.*')];

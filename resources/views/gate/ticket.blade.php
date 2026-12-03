@@ -135,7 +135,13 @@
 
         <div class="d-grid gap-2 mt-4 no-print">
             <button type="button" class="btn btn-primary btn-lg" onclick="window.print()">Print Ticket</button>
-            <a href="{{ route('gate.create') }}" class="btn btn-outline-secondary">Check in another visitor</a>
+            @if ($visit->site === 'rig')
+                <a href="{{ route('entry.visits.show', $visit) }}" class="btn btn-success">Register the visitor's devices</a>
+                <a href="{{ route('rig.create') }}" class="btn btn-outline-secondary">Check in another visitor</a>
+                <a href="{{ route('rig.index') }}" class="btn btn-outline-secondary">Back to the Rig</a>
+            @else
+                <a href="{{ route('gate.create') }}" class="btn btn-outline-secondary">Check in another visitor</a>
+            @endif
         </div>
 
     </div>

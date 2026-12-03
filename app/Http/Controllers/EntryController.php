@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\VisitException;
 use App\Models\VisitorDevice;
 use App\Models\VisitorVisit;
+use App\Support\Checkpoint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -21,38 +22,47 @@ class EntryController extends Controller
         return view('entry.index', [
             // Staff currently inside at this checkpoint (null when the officer cannot handle staff devices).
             'staffInside' => auth()->user()->can('manage staff entry')
-                ? \App\Models\StaffEntry::whereNull('checked_out_at')->where('location', 'entry')->count()
+                ? \App\Models\StaffEntry::whereNull('checked_out_at')->where('location', Checkpoint::staffLocation(auth()->user()))->count()
                 : null,
         ]);
     }
 
     // --- Location ---------------------------------------------------------
 
-    // Which visitors may this officer handle?
-    // true = Sample House (Testing visitors), false = Standard House, null = Administrator (both).
-    private function forSampleHouse(): ?bool
+    // Which area does this officer serve? 'standard_house', 'sample_house' or 'rig'; null = Administrator (all).
+    private function mySite(): ?string
     {
-        $user = auth()->user();
-
-        if ($user->hasRole('Administrator')) {
-            return null;
-        }
-
-        return $user->location === 'Sample House';
+        return Checkpoint::site(auth()->user());
     }
 
-    // A clear message when the visitor belongs to the other building, otherwise null.
+    // The area a visit belongs to.
+    private function visitSite(VisitorVisit $visit): string
+    {
+        return $visit->site ?: ($visit->for_sample_reception ? 'sample_house' : 'standard_house');
+    }
+
+    // A clear message when the visitor belongs to another area, otherwise null.
     private function locationMismatch(VisitorVisit $visit): ?string
     {
-        $mine = $this->forSampleHouse();
+        $mine = $this->mySite();
+        $site = $this->visitSite($visit);
 
-        if ($mine === null || (bool) $visit->for_sample_reception === $mine) {
+        if ($mine === null || $site === $mine) {
             return null;
         }
 
-        return $visit->for_sample_reception
-            ? 'This visitor is for the Sample House, not Standard House.'
-            : 'This visitor is for Standard House, not the Sample House.';
+        return 'This visitor is for ' . Checkpoint::siteLabel($site) . ', not ' . Checkpoint::siteLabel($mine) . '.';
+    }
+
+    // The area's name as written on records, and its reception.
+    private function areaName(VisitorVisit $visit): string
+    {
+        return ['rig' => 'Rig', 'sample_house' => 'Sample House'][$this->visitSite($visit)] ?? 'Standard House';
+    }
+
+    private function receptionLabel(VisitorVisit $visit): string
+    {
+        return ['rig' => 'Rig Reception', 'sample_house' => 'Sample Reception'][$this->visitSite($visit)] ?? 'Standard House Reception';
     }
 
     // Blocks a hand-typed address for a visitor of the other location.
@@ -78,7 +88,7 @@ class EntryController extends Controller
     // visitor's reception, shown exactly as their account names.
     private function receptionNames(VisitorVisit $visit): array
     {
-        $permission = $visit->for_sample_reception ? 'manage sample reception' : 'manage visitor reception';
+        $permission = ['rig' => 'manage rig reception', 'sample_house' => 'manage sample reception'][$this->visitSite($visit)] ?? 'manage visitor reception';
 
         return User::permission($permission)
             ->whereDoesntHave('roles', fn ($q) => $q->where('name', 'Administrator'))
@@ -231,7 +241,7 @@ class EntryController extends Controller
 
         $served = $visit->isServed();
         $approved = $visit->exitApproved();
-        $area = $visit->for_sample_reception ? 'Sample Reception' : 'Standard House Reception';
+        $area = $this->receptionLabel($visit);
         $reasons = UnservedReason::orderBy('is_system')->orderBy('name')->get();
         $receptionists = $this->receptionNames($visit);
         $sentBackAt = optional($visit->exceptions()->where('type', 'sent_back')->latest()->first())->created_at;
@@ -297,7 +307,7 @@ class EntryController extends Controller
         return null;
     }
 
-    // Records the clearance. A visitor who never went through Entry at check-in is logged first.
+    // Records the clearance. A visitor who never went through Entry at check-inis logged first.
     private function clearForExit(VisitorVisit $visit): void
     {
         $update = [];
@@ -306,7 +316,7 @@ class EntryController extends Controller
             VisitException::create([
                 'visitor_visit_id' => $visit->id,
                 'type' => 'skipped_entry',
-                'area' => $visit->for_sample_reception ? 'Sample House' : 'Standard House',
+                'area' => $this->areaName($visit),
                 'reason' => 'Did not go through Entry at check-in',
                 'last_stage' => $visit->stage(),
                 'recorded_by' => auth()->id(),
@@ -331,7 +341,7 @@ class EntryController extends Controller
         }
 
         if (! $visit->exitApproved()) {
-            return back()->with('error', 'This visitor has not been served. Send them back, or record why they are leaving.');
+            return back()->with('error', 'This visitor has not been served. Sendthem back, or record why they are leaving.');
         }
 
         if ($visit->devices()->whereNull('device_checked_out_at')->exists()) {
@@ -362,7 +372,7 @@ class EntryController extends Controller
             return back()->with('error', 'A reason for leaving was already recorded for this visitor.');
         }
 
-        $area = $visit->for_sample_reception ? 'Sample House' : 'Standard House';
+        $area = $this->areaName($visit);
 
         VisitException::create([
             'visitor_visit_id' => $visit->id,
@@ -372,7 +382,7 @@ class EntryController extends Controller
             'recorded_by' => auth()->id(),
         ]);
 
-        $reception = $visit->for_sample_reception ? 'Sample Reception' : 'Standard House Reception';
+        $reception = $this->receptionLabel($visit);
 
         return redirect()
             ->route('entry.visits.checkout', $visit)
@@ -417,7 +427,7 @@ class EntryController extends Controller
         VisitException::create([
             'visitor_visit_id' => $visit->id,
             'type' => 'left_unserved',
-            'area' => $visit->for_sample_reception ? 'Sample House' : 'Standard House',
+            'area' => $this->areaName($visit),
             'reason' => $validated['reason'],
             'note' => $validated['note'] ?? null,
             'phone_confirmed' => true,

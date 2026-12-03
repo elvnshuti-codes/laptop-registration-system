@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Employee;
+use App\Support\Checkpoint;
 use App\Models\StaffEntry;
 use App\Models\StaffEntryDevice;
 use App\Models\StaffIssueCheckout;
@@ -12,7 +13,11 @@ use Illuminate\Support\Facades\DB;
 // Check-out of staff devices at Entry. A device must leave from the checkpoint where it came in.
 class StaffCheckoutController extends Controller
 {
-    private const LOCATION = 'entry';
+    // 'entry' for the Entry checkpoint, 'rig' for the Rig Officer: a device leaves from where it came in.
+    private function location(): string
+    {
+        return Checkpoint::staffLocation(auth()->user());
+    }
 
     // Scan a staff ticket, or search for the employee. Everyone still inside is listed.
     public function start(Request $request)
@@ -42,7 +47,7 @@ class StaffCheckoutController extends Controller
         }
 
         $inside = StaffEntry::with(['employee', 'devices.device'])
-            ->whereNull('checked_out_at')->orderBy('checked_in_at')->get();
+            ->whereNull('checked_out_at')->where('location', $this->location())->orderBy('checked_in_at')->get();
 
         return view('entry.staff.checkout-start', compact('q', 'results', 'inside'));
     }
@@ -53,7 +58,7 @@ class StaffCheckoutController extends Controller
         $entry = StaffEntry::with(['devices.device', 'devices.adminRequest', 'checkedInBy'])
             ->where('employee_id', $employee->id)->whereNull('checked_out_at')->first();
 
-        $wrongPlace = $entry !== null && $entry->location !== self::LOCATION;
+        $wrongPlace = $entry !== null && $entry->location !== $this->location();
         $onEntry = ($entry && ! $wrongPlace) ? $entry->devices->whereNotNull('open_device_id') : collect();
         $issued = $employee->devices()->where('is_active', true)->issuedOpen()->get();
 
@@ -73,7 +78,7 @@ class StaffCheckoutController extends Controller
             ->where('employee_id', $employee->id)->whereNull('checked_out_at')->first();
 
         // Only an entry made at this checkpoint can be closed here.
-        $onEntry = ($entry && $entry->location === self::LOCATION)
+        $onEntry = ($entry && $entry->location === $this->location())
             ? $entry->devices->whereNotNull('open_device_id')->keyBy(fn ($row) => strtoupper($row->device->sticker_code))
             : collect();
 
@@ -106,7 +111,7 @@ class StaffCheckoutController extends Controller
                     'employee_id' => $device->employee_id,
                     'issued_at' => $device->issued_at,
                     'collected_at' => $device->collected_at,
-                    'location' => self::LOCATION,
+                    'location' => $this->location(),
                     'checked_out_by' => $request->user()->id,
                     'checked_out_at' => now(),
                 ]);
@@ -115,7 +120,7 @@ class StaffCheckoutController extends Controller
             }
 
             // The entry closes by itself once nothing is left on it.
-            if ($entry && $entry->location === self::LOCATION
+            if ($entry && $entry->location === $this->location()
                 && ! $entry->devices()->whereNotNull('open_device_id')->exists()) {
                 $entry->update([
                     'checked_out_at' => now(),

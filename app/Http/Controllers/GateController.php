@@ -65,8 +65,9 @@ class GateController extends Controller
     public function create(Request $request)
     {
         $booking = null;
+        $rig = $request->routeIs('rig.*');
 
-        if ($request->filled('booking')) {
+        if ($request->filled('booking') && ! $rig) {
             $booking = VisitorBooking::where('booking_code', strtoupper(trim($request->input('booking'))))->first();
 
             if ($problem = $this->bookingProblem($booking)) {
@@ -74,8 +75,9 @@ class GateController extends Controller
             }
         }
 
-        $purposes = VisitPurpose::options();
-        $testingPurposes = VisitPurpose::testingNames();
+        // The Rig offers its own purposes and takes no Testing visitors (samples go through the main Gate).
+        $purposes = VisitPurpose::options($rig ? 'rig' : 'main');
+        $testingPurposes = $rig ? collect() : VisitPurpose::testingNames();
         $deliveryPurposes = VisitPurpose::deliveryNames();
         $deliveryTo = ReceptionController::DELIVERY_TO;
         $sampleTypes = SampleType::options();
@@ -90,7 +92,7 @@ class GateController extends Controller
         $waiverReasons = VisitWaiver::REASONS;
 
         return view('gate.create', compact(
-            'booking', 'purposes', 'testingPurposes', 'deliveryPurposes', 'deliveryTo', 'sampleTypes', 'deliveredBy', 'arrivalModes',
+            'booking', 'rig', 'purposes', 'testingPurposes', 'deliveryPurposes', 'deliveryTo', 'sampleTypes', 'deliveredBy', 'arrivalModes',
             'securityPurposes', 'forces', 'ranks', 'armTypes', 'departments', 'waiverSteps', 'waiverReasons'
         ));
     }
@@ -121,7 +123,10 @@ class GateController extends Controller
     public function store(Request $request)
     {
         // Is this visitor bringing samples? Decided by the purpose's Sample Reception switch.
-        $isTesting = VisitPurpose::testingNames()->contains($request->input('purpose'));
+        // The Rig checkpoint uses this same form, on its own routes.
+        $rig = $request->routeIs('rig.*');
+
+        $isTesting = ! $rig && VisitPurpose::testingNames()->contains($request->input('purpose'));
 
         // Is this a uniformed officer on security duty? Decided by the purpose's Security flag.
         $isSecurity = VisitPurpose::securityNames()->contains($request->input('purpose'));
@@ -138,7 +143,7 @@ class GateController extends Controller
 
         $rules = [
             'name' => 'required|string|max:255',
-            'purpose' => ['required', 'string', 'max:255', Rule::exists('visit_purposes', 'name')],
+            'purpose' => ['required', 'string', 'max:255', Rule::exists('visit_purposes', 'name')->where(fn ($q) => $rig ? $q->where('at_rig', true) : $q)],
             'purpose_other' => 'nullable|string|max:255',
             'id_document_type' => ['required', Rule::in(['National ID', 'Passport', 'Driving Permit', 'Other'])],
             'id_document_other' => 'nullable|required_if:id_document_type,Other|string|max:255',
@@ -295,6 +300,9 @@ class GateController extends Controller
 
         $validated['id_document_number'] = strtoupper(trim($validated['id_document_number']));
         $validated['for_sample_reception'] = $isTesting;
+        if ($rig) {
+            $validated['site'] = 'rig';
+        }
 
         $visit = DB::transaction(function () use ($validated, $arrival, $leftItems, $officerId, $security, $arms, $waiver) {
             // If this visitor came with a booking, lock it and re-check it,
@@ -397,7 +405,7 @@ class GateController extends Controller
         });
 
         return redirect()
-            ->route('gate.ticket', $visit)
+            ->route($rig ? 'rig.ticket' : 'gate.ticket', $visit)
             ->with('success', 'Visitor checked in successfully.');
     }
 
@@ -417,7 +425,9 @@ class GateController extends Controller
         // Barcodes carry hyphens, printed codes carry slashes: treat them the same.
         $code = str_replace('/', '-', trim($code));
 
+        // Rig visitors are checked out at the Rig, never at the main Gate.
         return VisitorVisit::whereNull('gate_checked_out_at')
+            ->where('site', '!=', 'rig')
             ->whereRaw("REPLACE(visit_code, '/', '-') = ?", [$code])
             ->first();
     }
@@ -428,6 +438,7 @@ class GateController extends Controller
     {
         $visits = VisitorVisit::whereNotNull('gate_checked_in_at')
             ->whereNull('gate_checked_out_at')
+            ->where('site', '!=', 'rig')
             ->with(['devices', 'receptions', 'sampleReception', 'exceptions'])
             ->withCount(['devices as devices_on_site' => fn ($q) => $q->whereNull('device_checked_out_at')])
             ->orderBy('gate_checked_in_at')
@@ -461,6 +472,8 @@ class GateController extends Controller
     // The visitor's check-out page: what to collect, device status, confirm.
     public function checkoutShow(VisitorVisit $visit)
     {
+        abort_if($visit->site === 'rig', 403, 'Rig visitors are checked out at the Rig.');
+
         if ($visit->gate_checked_out_at) {
             return redirect()
                 ->route('gate.checkout.done', $visit)
@@ -482,6 +495,8 @@ class GateController extends Controller
     // Final step: guards, two confirmations, then record the exit.
     public function checkout(Request $request, VisitorVisit $visit)
     {
+        abort_if($visit->site === 'rig', 403, 'Rig visitors are checked out at the Rig.');
+
         // Guard 1: already left.
         if ($visit->gate_checked_out_at) {
             return redirect()

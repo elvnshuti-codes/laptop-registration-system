@@ -28,7 +28,9 @@ class ReceptionController extends Controller
     {
         $code = str_replace('/', '-', trim($code));
 
+        // Rig visitors are served at the Rig, not here.
         return VisitorVisit::whereNull('gate_checked_out_at')
+            ->where('site', '!=', 'rig')
             ->whereRaw("REPLACE(visit_code, '/', '-') = ?", [$code])
             ->first();
     }
@@ -60,6 +62,7 @@ class ReceptionController extends Controller
         $visits = VisitorVisit::whereNotNull('gate_checked_in_at')
             ->whereNull('gate_checked_out_at')
             ->where(fn ($q) => $q->where('for_sample_reception', false)->orWhereNull('for_sample_reception'))
+            ->where('site', '!=', 'rig')
             ->with(['devices', 'receptions'])
             ->orderBy('gate_checked_in_at')
             ->get();
@@ -89,7 +92,7 @@ class ReceptionController extends Controller
         // These stay listed even after the visitor has left, until someone acknowledges them.
         $unserved = VisitException::where('type', 'left_unserved')
             ->whereNull('acknowledged_at')
-            ->whereHas('visit', fn ($q) => $q->where('for_sample_reception', false))
+            ->whereHas('visit', fn ($q) => $q->where('for_sample_reception', false)->where('site', '!=', 'rig'))
             ->with(['visit', 'recordedBy'])
             ->latest()
             ->get();

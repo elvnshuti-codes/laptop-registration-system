@@ -235,3 +235,4 @@ Route::middleware(['auth', 'force.password.change', 'permission:approve device r
 });
 
 require __DIR__ . '/vip.php';
+require __DIR__ . '/rig.php';

@@ -9,7 +9,7 @@
         <div class="card shadow-sm border-0">
             <div class="card-header bg-primary text-white py-3">
                 <h4 class="mb-0">Visitor Check-In</h4>
-                <small class="opacity-75">Checkpoint 1 &middot; Main Gate</small>
+                <small class="opacity-75">@if ($rig) Rig checkpoint @else Checkpoint 1 &middot; Main Gate @endif</small>
             </div>
 
             <div class="card-body p-4">
@@ -26,7 +26,7 @@
                 @endif
 
                 {{-- Booking lookup (only for visitors who were pre-booked) --}}
-                @if (! $booking)
+                @if (! $booking && ! $rig)
                     <form method="GET" action="{{ route('gate.booking.lookup') }}" class="mb-4 pb-4 border-bottom">
                         <label for="booking_code" class="form-label fw-semibold">
                             Visitor has a booking? <span class="text-muted fw-normal">(scan or type thecode)</span>
@@ -38,7 +38,7 @@
                             <button type="submit" class="btn btn-outline-primary">Find booking</button>
                         </div>
                     </form>
-                @else
+                @elseif ($booking)
                     <div class="alert alert-success">
                         <strong>Booking {{ $booking->booking_code }} found.</strong>
                         Details are filled in below. <a href="{{ route('gate.create') }}" class="alert-link">Clear</a>
@@ -49,7 +49,7 @@
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('gate.store') }}" novalidate>
+                <form method="POST" action="{{ $rig ? route('rig.store') : route('gate.store') }}" novalidate>
                     @csrf
 
                     @if ($booking)

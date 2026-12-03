@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Employee;
+use App\Support\Checkpoint;
 use App\Models\StaffDeviceRequest;
 use App\Models\StaffEntry;
 use Illuminate\Database\QueryException;
@@ -13,7 +14,11 @@ use Illuminate\Support\Str;
 // Check-in of staff devices at a checkpoint. Entry for now; Rig will reuse this with its own location.
 class StaffEntryController extends Controller
 {
-    private const LOCATION = 'entry';
+    // 'entry' for the Entry checkpoint, 'rig' for the Rig Officer: a device leaves from where it came in.
+    private function location(): string
+    {
+        return Checkpoint::staffLocation(auth()->user());
+    }
 
     // Find an employee, and see who is inside at this location.
     public function index(Request $request)
@@ -36,7 +41,7 @@ class StaffEntryController extends Controller
         }
 
         $inside = StaffEntry::with(['employee', 'devices.device'])
-            ->whereNull('checked_out_at')->where('location', self::LOCATION)
+            ->whereNull('checked_out_at')->where('location', $this->location())
             ->orderByDesc('checked_in_at')->get();
 
         return view('entry.staff.index', compact('q', 'results', 'inside'));
@@ -158,7 +163,7 @@ class StaffEntryController extends Controller
                     'token' => 'ST-' . Str::upper(Str::random(10)),
                     'employee_id' => $employee->id,
                     'open_employee_id' => $employee->id,
-                    'location' => self::LOCATION,
+                    'location' => $this->location(),
                     'checked_in_by' => $request->user()->id,
                     'checked_in_at' => now(),
                 ]);

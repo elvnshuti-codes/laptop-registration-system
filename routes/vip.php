@@ -39,3 +39,4 @@ Route::middleware(['auth', 'force.password.change'])->group(function () {
         Route::get('/{id}/ticket', [VipVisitController::class, 'ticket'])->whereNumber('id')->name('ticket');
     });
 });
+

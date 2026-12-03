@@ -47,32 +47,58 @@
                 @if ($open && ! $stale)
                     {{-- Inside today --}}
                     <div class="alert alert-warning">
-                        Already checked in at {{ ucfirst($open->location) }} since {{ $open->checked_in_at->format('d M H:i') }}.
+                        Checked in at {{ ucfirst($open->location) }} since {{ $open->checked_in_at->format('d M H:i') }}.
                         <a href="{{ route('entry.staff.ticket', $open) }}" class="alert-link">Open the ticket</a>
                         &middot;
                         <a href="{{ route('entry.staff-out.show', $employee) }}" class="alert-link">Check out</a>
+                        <div class="small mt-1">Scan more devices below to add them to this entry.</div>
+
+                        @if ($insideRows->isNotEmpty())
+                            <div class="small text-uppercase text-muted mt-2">Already inside</div>
+                            <ul class="small mb-0">
+                                @foreach ($insideRows as $row)
+                                    <li>
+                                        {{ $row->device->label() }}
+                                        @if ($row->left_reason)
+                                            <span class="text-muted">&middot; left inside: {{ $row->left_reason }}@if ($row->left_note) ({{ $row->left_note }})@endif</span>
+                                        @endif
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
                     </div>
-                @elseif ($stale)
+                @endif
+
+                @if ($stale)
                     {{-- An entry from an earlier day was never checked out: refused --}}
                     <div class="border border-danger border-2 rounded p-3 mb-3">
                         <h5 class="text-danger fw-bold mb-2">Check-in refused: not checked out</h5>
                         <p class="mb-2">
                             This person was checked in at <strong>{{ ucfirst($open->location) }}</strong> on
                             <strong>{{ $open->checked_in_at->format('d M Y, H:i') }}</strong>
-                            by {{ $open->checkedInBy?->name }}, and was never checked out.
+                            by {{ $open->checkedInBy?->name }}, and a device was left inside <strong>with no reason on record</strong>.
                         </p>
 
                         @if ($staleDevices->isNotEmpty())
-                            <div class="small text-uppercase text-muted">UNBS devices still on that entry</div>
+                            <div class="small text-uppercase text-muted">Devices still marked inside on that entry</div>
                             <ul>
                                 @foreach ($staleDevices as $row)
-                                    <li>{{ $row->device->label() }}</li>
+                                    <li>
+                                        {{ $row->device->label() }}
+                                        @if ($row->device->is_walk_in) <span class="badge text-bg-warning">Walk-in gadget</span> @endif
+                                        @if ($row->left_reason)
+                                            <span class="text-muted">&middot; left inside: {{ $row->left_reason }}@if ($row->left_note) ({{ $row->left_note }})@endif</span>
+                                        @else
+                                            <span class="text-muted">&middot; no reason recorded</span>
+                                        @endif
+                                    </li>
                                 @endforeach
                             </ul>
                         @endif
 
                         <div class="alert alert-danger py-2">
-                            <strong>Keep the UNBS device. Do not hand it back to the owner.</strong>
+                            <strong>Keep the device. Do not hand it back to the owner.</strong>
+                            Send the staff member to the IT department to explain. Admin can then allow the check-in.
                         </div>
 
                         @if ($staleRequest && $staleRequest->status === 'pending')
@@ -123,10 +149,17 @@
                                 @php
                                     $isBlocked = in_array($device->id, $issuedOpenIds, true);
                                     $req = $deviceRequests->get($device->id);
+                                    $inside = $insideRows->get($device->id);
+                                    $insideNote = $inside
+                                        ? ($inside->isFromEarlierDay()
+                                            ? 'still marked inside since ' . $inside->addedOn()->format('d M Y, H:i') . ($inside->left_reason ? ' (left inside: ' . $inside->left_reason . ')' : '') . '. It should not be with the person. Keep the device, send the staff member to the IT department to explain, and ask Admin to clear it.'
+                                            : 'already checked in on this entry.')
+                                        : null;
                                 @endphp
                                 <div class="border rounded p-3 d-flex justify-content-between align-items-start gap-3 device-row"
                                      data-code="{{ $device->sticker_code }}"
-                                     @if ($isBlocked) data-blocked="Issued {{ $device->issued_at->format('d M Y, H:i') }} and never checked out. Keep the device and send a request to Admin below." @endif>
+                                     @if ($isBlocked) data-blocked="Issued {{ $device->issued_at->format('d M Y, H:i') }} and never checked out. Keep the device and send a request to Admin below."
+                                     @elseif ($inside) data-blocked="{{ $device->label() }} is {{ $insideNote }}" @endif>
                                     <div>
                                         <div class="fw-semibold">
                                             <span class="badge {{ $device->owner_type === 'organization' ? 'bg-primary' : 'bg-info text-dark' }}">
@@ -148,8 +181,8 @@
                                             <div class="small text-success fw-semibold mt-1">Approved by Admin: can be checked in</div>
                                         @endif
                                     </div>
-                                    <span class="badge {{ $isBlocked ? 'bg-danger' : 'bg-secondary' }} status">
-                                        {{ $isBlocked ? 'Refused' : 'Waiting for scan' }}
+                                    <span class="badge {{ ($isBlocked || ($inside && $inside->isFromEarlierDay())) ? 'bg-danger' : ($inside ? 'bg-success' : 'bg-secondary') }} status">
+                                        {{ $isBlocked ? 'Refused' : ($inside ? ($inside->isFromEarlierDay() ? 'Marked inside' : 'Already inside') : 'Waiting for scan') }}
                                     </span>
                                 </div>
                             @endforeach
@@ -229,6 +262,14 @@
         const button = document.getElementById('checkin-button');
         const rows = {};
         const scanned = new Set();
+
+        // One click, one request: a double click used to send two, and the second was refused as a duplicate.
+        document.getElementById('checkin-form').addEventListener('submit', function (e) {
+            if (this.dataset.sent) { e.preventDefault(); return; }
+            this.dataset.sent = '1';
+            button.disabled = true;
+            button.textContent = 'Checking in...';
+        });
 
         document.querySelectorAll('.device-row').forEach(function (row) {
             rows[row.dataset.code.toUpperCase()] = row;

@@ -52,13 +52,14 @@ class StaffDeviceRequestController extends Controller
 
             abort_unless($entry->isStale(), 404);
 
-            $unbs = $entry->devices->filter(fn ($row) => $row->open_device_id && $row->device->owner_type === 'organization');
+            // Every device still marked inside: UNBS, personal and walk-in alike.
+            $unbs = $entry->devices->filter(fn ($row) => $row->open_device_id);
             $key = 'E' . $entry->id;
             $deviceId = null;
             $deviceIds = $unbs->pluck('staff_device_id')->all();
             $details = 'Checked in ' . $entry->checked_in_at->format('d M Y, H:i') . ' at ' . ucfirst($entry->location)
-                . ' and never checked out. UNBS devices still on that entry: '
-                . $unbs->map(fn ($row) => $row->device->label())->implode(', ') . '.';
+                . ' and never checked out. Devices still on that entry: '
+                . $unbs->map(fn ($row) => $row->device->label() . ($row->left_reason ? " (left inside: {$row->left_reason})" : ''))->implode(', ') . '.';
         } else {
             $device = $employee->devices()->findOrFail($data['staff_device_id'] ?? 0);
             abort_unless($device->isIssuedOpen(), 404);

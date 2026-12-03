@@ -13,6 +13,15 @@ use Illuminate\Support\Facades\DB;
 // Check-out of staff devices at Entry. A device must leave from the checkpoint where it came in.
 class StaffCheckoutController extends Controller
 {
+    // Why a device stays inside when its owner checks out.
+    public const LEFT_REASONS = [
+        'Forgot it inside',
+        'Staying inside, authorised',
+        'Handed to IT',
+        'Lost or misplaced',
+        'Other',
+    ];
+
     // 'entry' for the Entry checkpoint, 'rig' for the Rig Officer: a device leaves from where it came in.
     private function location(): string
     {
@@ -62,7 +71,9 @@ class StaffCheckoutController extends Controller
         $onEntry = ($entry && ! $wrongPlace) ? $entry->devices->whereNotNull('open_device_id') : collect();
         $issued = $employee->devices()->where('is_active', true)->issuedOpen()->get();
 
-        return view('entry.staff.checkout-show', compact('employee', 'entry', 'wrongPlace', 'onEntry', 'issued'));
+        $leftReasons = self::LEFT_REASONS;
+
+        return view('entry.staff.checkout-show', compact('employee', 'entry', 'wrongPlace', 'onEntry', 'issued', 'leftReasons'));
     }
 
     public function store(Request $request, Employee $employee)
@@ -93,10 +104,39 @@ class StaffCheckoutController extends Controller
             }
         }
 
+        // A device on the entry that is not leaving must be explained: nothing stays inside without a reason on record.
+        $leftRows = $onEntry->reject(fn ($row, $code) => in_array($code, $codes, true));
+        $leftInput = (array) $request->input('left', []);
+        $leftData = [];
+
+        foreach ($leftRows as $row) {
+            $reason = trim((string) data_get($leftInput, $row->id . '.reason'));
+            $note = trim((string) data_get($leftInput, $row->id . '.note'));
+            $name = $row->device->label();
+
+            if (! in_array($reason, self::LEFT_REASONS, true)) {
+                return back()->withInput()->withErrors(['left' => "Say why {$name} is not leaving with {$employee->name}."]);
+            }
+            if ($reason === 'Other' && $note === '') {
+                return back()->withInput()->withErrors(['left' => "Add a short note for {$name}: why is it not leaving?"]);
+            }
+
+            $leftData[$row->id] = ['reason' => $reason, 'note' => $note !== '' ? mb_substr($note, 0, 300) : null];
+        }
+
         $slipIds = [];
         $rowIds = [];
 
-        DB::transaction(function () use ($request, $entry, $onEntry, $issued, $codes, &$slipIds, &$rowIds) {
+        DB::transaction(function () use ($request, $entry, $onEntry, $issued, $codes, $leftRows, $leftData, &$slipIds, &$rowIds) {
+            foreach ($leftRows as $row) {
+                $row->forceFill([
+                    'left_reason' => $leftData[$row->id]['reason'],
+                    'left_note' => $leftData[$row->id]['note'],
+                    'left_recorded_by' => $request->user()->id,
+                    'left_recorded_at' => now(),
+                ])->save();
+            }
+
             foreach ($codes as $code) {
                 if ($onEntry->has($code)) {
                     $onEntry[$code]->update(['checked_out_at' => now(), 'open_device_id' => null]);
@@ -130,12 +170,18 @@ class StaffCheckoutController extends Controller
             }
         });
 
+        $message = "{$employee->name}: check-out recorded.";
+        if ($leftRows->isNotEmpty()) {
+            $message .= ' Still marked inside: ' . $leftRows->map(fn ($row) => $row->device->label())->implode(', ')
+                . '. If one of them shows up at Entry later, it is refused and Admin must clear it.';
+        }
+
         // Every check-out ends on a summary screen the officer can print.
         return redirect()->route('entry.staff-out.slip', [
             'ids' => implode(',', $slipIds),
             'rows' => implode(',', $rowIds),
             'emp' => $employee->id,
-        ])->with('success', "{$employee->name}: check-out recorded.");
+        ])->with('success', $message);
     }
 
     // Summary of what just left: devices that were checked in, and devices issued without a check-in.

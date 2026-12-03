@@ -26,7 +26,7 @@
 
                 @if ($entry && $entry->isStale())
                     <div class="alert alert-warning">
-                        This entry is from <strong>{{ $entry->checked_in_at->format('d M Y, H:i') }}</strong> and was never checked out.
+                        This entry started on <strong>{{ $entry->checked_in_at->format('d M Y, H:i') }}</strong>. Devices left inside earlier are listed below: scan the ones leaving today.
                     </div>
                 @endif
 
@@ -56,7 +56,7 @@
                         <div class="d-grid gap-2 mb-4">
                             @foreach ($onEntry as $row)
                                 <div class="border rounded p-3 d-flex justify-content-between align-items-start gap-3 device-row"
-                                     data-code="{{ $row->device->sticker_code }}">
+                                     data-code="{{ $row->device->sticker_code }}" data-entry-row="1">
                                     <div>
                                         <div class="fw-semibold">
                                             <span class="badge {{ $row->device->owner_type === 'organization' ? 'bg-primary' : 'bg-info text-dark' }}">
@@ -65,9 +65,33 @@
                                             {{ $row->device->device_type }} {{ $row->device->make_model }}
                                         </div>
                                         <div class="small text-muted font-monospace">{{ $row->device->sticker_code }}</div>
+                                        @if ($row->device->is_walk_in)
+                                            <div class="small">
+                                                <span class="badge text-bg-warning">Walk-in gadget</span>
+                                                {{ $row->device->colour }}@if ($row->device->seal_number) &middot; seal {{ $row->device->seal_number }}@endif
+                                                <span class="text-muted">&middot; check that this is the gadget in your hand</span>
+                                            </div>
+                                        @endif
                                         @if ($row->adminRequest)
                                             <div class="small text-success">Admitted with Admin approval ({{ $row->adminRequest->reference() }})</div>
                                         @endif
+                                        @if ($row->left_reason)
+                                            <div class="small text-danger">Earlier, left inside: {{ $row->left_reason }}@if ($row->left_note) ({{ $row->left_note }})@endif</div>
+                                        @endif
+
+                                        {{-- Shown only when this device is not leaving with the person --}}
+                                        <div class="left-box mt-2" style="display: none;">
+                                            <div class="small fw-semibold text-danger mb-1">Not leaving: why does it stay inside?</div>
+                                            <select name="left[{{ $row->id }}][reason]" class="form-select form-select-sm left-reason" disabled>
+                                                <option value="">Choose a reason...</option>
+                                                @foreach ($leftReasons as $reason)
+                                                    <option value="{{ $reason }}" @selected(old('left.' . $row->id . '.reason') === $reason)>{{ $reason }}</option>
+                                                @endforeach
+                                            </select>
+                                            <input type="text" name="left[{{ $row->id }}][note]" maxlength="300" disabled
+                                                   class="form-control form-control-sm mt-1 left-note"
+                                                   value="{{ old('left.' . $row->id . '.note') }}" placeholder="Note (required for Other)">
+                                        </div>
                                     </div>
                                     <span class="badge bg-secondary status">Waiting for scan</span>
                                 </div>
@@ -141,9 +165,25 @@
             status.textContent = 'Scanned';
 
             button.disabled = false;
+            refreshLeft();
+        }
+
+        // Entry devices that are not scanned must be explained: the reason boxes appear once something is scanned.
+        function refreshLeft() {
+            Object.keys(rows).forEach(function (code) {
+                const row = rows[code];
+                const box = row.querySelector('.left-box');
+                if (!box) return;
+
+                const show = scanned.size > 0 && !scanned.has(code);
+                box.style.display = show ? '' : 'none';
+                box.querySelectorAll('select, input').forEach(function (el) { el.disabled = !show; });
+                box.querySelector('.left-reason').required = show;
+            });
         }
 
         @json(old('codes', [])).forEach(function (code) { accept(String(code).toUpperCase()); });
+        refreshLeft();
 
         scan.addEventListener('keydown', function (e) {
             if (e.key !== 'Enter') return;

@@ -53,25 +53,18 @@ class StaffEntryController extends Controller
         $open = StaffEntry::with(['devices.device', 'checkedInBy'])
             ->where('employee_id', $employee->id)->whereNull('checked_out_at')->first();
 
-        // An entry from an earlier day that was never closed: if only personal gadgets are left on it,
-        // it closes by itself. UNBS devices left on it must be cleared by Admin.
-        if ($open && $open->isStale()) {
-            $unbsOpen = $open->devices->filter(
-                fn ($row) => $row->open_device_id && $row->device->owner_type === 'organization'
-            );
+        // Devices still marked inside on the open entry. They stay on it: more devices can be added, and all of
+        // them can be checked out together.
+        $insideRows = $open
+            ? $open->devices->filter(fn ($row) => $row->open_device_id)->each(fn ($row) => $row->setRelation('entry', $open))->keyBy('staff_device_id')
+            : collect();
 
-            if ($unbsOpen->isEmpty()) {
-                StaffDeviceRequestController::closeEntry($open, 'auto_personal', null);
-                $open = null;
-            }
-        }
-
-        $stale = $open !== null && $open->isStale();
+        // Check-in is refused only when a device from an earlier day was left inside with NO reason on record.
+        // A device left with a reason is simply still inside: the person comes back and adds to the same entry.
+        $stale = $insideRows->contains(fn ($row) => $row->isFromEarlierDay() && ! $row->left_reason);
         $devices = $employee->devices()->where('is_active', true)->orderBy('owner_type')->orderBy('device_type')->get();
 
-        $staleDevices = $stale
-            ? $open->devices->filter(fn ($row) => $row->open_device_id && $row->device->owner_type === 'organization')
-            : collect();
+        $staleDevices = $stale ? $insideRows->values() : collect();
 
         $staleRequest = $stale
             ? StaffDeviceRequest::where('type', 'stale_entry')->where('staff_entry_id', $open->id)->latest('id')->first()
@@ -95,6 +88,7 @@ class StaffEntryController extends Controller
             'open' => $open,
             'stale' => $stale,
             'devices' => $devices,
+            'insideRows' => $insideRows,
             'staleDevices' => $staleDevices,
             'staleRequest' => $staleRequest,
             'deviceRequests' => $deviceRequests,
@@ -120,14 +114,44 @@ class StaffEntryController extends Controller
             return back()->withErrors(['codes' => 'A scanned sticker does not belong to this employee, or the device was retired.']);
         }
 
-        // Already inside, or an old entry that was never checked out: no new check-in until that is dealt with.
-        $open = StaffEntry::where('employee_id', $employee->id)->whereNull('checked_out_at')->first();
+        // An open entry is continued, not refused: devices left inside stay on it, and the new ones are added.
+        $open = StaffEntry::with('devices.device')->where('employee_id', $employee->id)->whereNull('checked_out_at')->first();
         if ($open) {
-            $message = $open->isStale()
-                ? 'Not checked out since ' . $open->checked_in_at->format('d M Y, H:i') . '. Check-in is refused until Admin clears it.'
-                : 'This person is already checked in.';
+            if ($open->location !== $this->location()) {
+                return redirect()->route('entry.staff.show', $employee)->withErrors([
+                    'devices' => 'This person is checked in at ' . ucfirst($open->location) . '. Add or check out their devices there.',
+                ]);
+            }
 
-            return redirect()->route('entry.staff.show', $employee)->withErrors(['devices' => $message]);
+            $insideRows = $open->devices->filter(fn ($row) => $row->open_device_id)
+                ->each(fn ($row) => $row->setRelation('entry', $open))->keyBy('staff_device_id');
+
+            // A device that is still marked inside is presented at the door: it must have left without being scanned.
+            foreach ($devices as $device) {
+                $row = $insideRows->get($device->id);
+                if (! $row) {
+                    continue;
+                }
+
+                $message = $row->isFromEarlierDay()
+                    ? "Refused: {$device->label()} is still marked inside since " . $row->addedOn()->format('d M Y, H:i')
+                        . ($row->left_reason ? " (left inside: {$row->left_reason})" : '')
+                        . '. It should not be with the person. Keep the device, send the staff member to the IT department to explain, and ask Admin to clear it.'
+                    : "{$device->label()} is already checked in on this entry.";
+
+                return redirect()->route('entry.staff.show', $employee)->withErrors(['devices' => $message]);
+            }
+
+            // A device from an earlier day left inside with no reason on record blocks the check-in until Admin clears it.
+            $blocking = $insideRows->filter(fn ($row) => $row->isFromEarlierDay() && ! $row->left_reason);
+            if ($blocking->isNotEmpty()) {
+                $left = $blocking->map(fn ($row) => $row->device->label())->implode(', ');
+
+                return redirect()->route('entry.staff.show', $employee)->withErrors([
+                    'devices' => 'Refused: not checked out since ' . $open->checked_in_at->format('d M Y, H:i')
+                        . ". Still marked inside with no reason: {$left}. Keep the device, send the staff member to the IT department to explain, and ask Admin to clear it.",
+                ]);
+            }
         }
 
         // UNBS devices that were issued to the employee and never checked out are refused.
@@ -158,8 +182,13 @@ class StaffEntryController extends Controller
         }
 
         try {
-            $entry = DB::transaction(function () use ($request, $employee, $devices, $covered) {
-                $entry = StaffEntry::create([
+            $entry = DB::transaction(function () use ($request, $employee, $devices, $covered, $open) {
+                // Carried over from an earlier day: yesterday's ticket expires and a new one (new barcode) is issued.
+                if ($open && ! $open->checked_in_at->isToday()) {
+                    $open->forceFill(['token' => 'ST-' . Str::upper(Str::random(10))])->save();
+                }
+
+                $entry = $open ?: StaffEntry::create([
                     'token' => 'ST-' . Str::upper(Str::random(10)),
                     'employee_id' => $employee->id,
                     'open_employee_id' => $employee->id,
@@ -171,11 +200,30 @@ class StaffEntryController extends Controller
                 $usedRequestIds = [];
                 foreach ($devices as $device) {
                     $approval = $covered[$device->id] ?? null;
-                    $entry->devices()->create([
-                        'staff_device_id' => $device->id,
-                        'open_device_id' => $device->id,
-                        'admin_request_id' => $approval?->id,
-                    ]);
+                    // A device checked out earlier on this same entry and now brought back reuses its row: the
+                    // database allows one row per device per entry.
+                    $existing = $entry->devices()->where('staff_device_id', $device->id)->first();
+
+                    if ($existing) {
+                        $existing->forceFill([
+                            'open_device_id' => $device->id,
+                            'checked_out_at' => null,
+                            'close_reason' => null,
+                            'left_reason' => null,
+                            'left_note' => null,
+                            'left_recorded_by' => null,
+                            'left_recorded_at' => null,
+                            'admin_request_id' => $approval?->id,
+                            'added_at' => now(),
+                        ])->save();
+                    } else {
+                        $entry->devices()->create([
+                            'staff_device_id' => $device->id,
+                            'open_device_id' => $device->id,
+                            'admin_request_id' => $approval?->id,
+                            'added_at' => now(),
+                        ]);
+                    }
 
                     if ($approval) {
                         $usedRequestIds[] = $approval->id;
@@ -199,7 +247,11 @@ class StaffEntryController extends Controller
             throw $e;
         }
 
-        return redirect()->route('entry.staff.ticket', $entry)->with('success', "{$employee->name} checked in with {$devices->count()} device(s).");
+        $message = $open
+            ? "{$devices->count()} device(s) added to {$employee->name}'s entry. Devices left inside earlier stay on it, and all of them can be checked out together."
+            : "{$employee->name} checked in with {$devices->count()} device(s).";
+
+        return redirect()->route('entry.staff.ticket', $entry)->with('success', $message)->with('print_ticket', (bool) $open);
     }
 
     // The ticket to print.

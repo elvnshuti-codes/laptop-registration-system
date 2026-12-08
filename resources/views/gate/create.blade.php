@@ -26,10 +26,10 @@
                 @endif
 
                 {{-- Booking lookup (only for visitors who were pre-booked) --}}
-                @if (! $booking && ! $rig)
-                    <form method="GET" action="{{ route('gate.booking.lookup') }}" class="mb-4 pb-4 border-bottom">
+                @if (! $booking)
+                    <form method="GET" action="{{ $rig ? route('rig.booking.lookup') : route('gate.booking.lookup') }}" class="mb-4 pb-4 border-bottom">
                         <label for="booking_code" class="form-label fw-semibold">
-                            Visitor has a booking? <span class="text-muted fw-normal">(scan or type thecode)</span>
+                            Visitor has a booking? <span class="text-muted fw-normal">(scan or type the code)</span>
                         </label>
                         <div class="input-group">
                             <input type="text" id="booking_code" name="booking_code"
@@ -41,7 +41,7 @@
                 @elseif ($booking)
                     <div class="alert alert-success">
                         <strong>Booking {{ $booking->booking_code }} found.</strong>
-                        Details are filled in below. <a href="{{ route('gate.create') }}" class="alert-link">Clear</a>
+                        Details are filled in below. <a href="{{ route($rig ? 'rig.create' : 'gate.create') }}" class="alert-link">Clear</a>
                     </div>
                     <div class="alert alert-warning">
                         Check that the visitor's <strong>{{ $booking->id_document_type === 'Other' ? $booking->id_document_other : $booking->id_document_type }}</strong>
@@ -91,7 +91,7 @@
                         <div class="col-md-6">
                             <label for="id_document_type" class="form-label fw-semibold">ID Document Type</label>
                             <select id="id_document_type" name="id_document_type"
-                                    class="form-select @error('id_document_type') is-invalid @enderror"required>
+                                    class="form-select @error('id_document_type') is-invalid @enderror" required>
                                 @foreach (['National ID', 'Passport', 'Driving Permit', 'Other'] as $option)
                                     <option value="{{ $option }}" @selected(old('id_document_type', $booking?->id_document_type ?? 'National ID') === $option)>{{ $option }}</option>
                                 @endforeach

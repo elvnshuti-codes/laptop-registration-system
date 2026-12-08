@@ -7,7 +7,7 @@
     <div class="col-lg-8">
         <div class="card shadow-sm border-0">
             <div class="card-header bg-primary text-white py-3">
-                <h4 class="mb-0">Pre-book a Visitor</h4>
+                <h4 class="mb-0">Pre-book a Visitor{{ $rig ? ' (Rig)' : '' }}</h4>
                 <small class="opacity-75">The system generates a code that is valid only on the expected date</small>
             </div>
 
@@ -23,7 +23,7 @@
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('reception.bookings.store') }}">
+                <form method="POST" action="{{ route($bk . '.store') }}">
                     @csrf
 
                     <div class="row g-3">
@@ -58,7 +58,7 @@
                         <div class="col-md-3">
                             <label for="expected_date" class="form-label">Expected date</label>
                             <input type="date" id="expected_date" name="expected_date"
-                                   value="{{ old('expected_date', now()->toDateString()) }}" min="{{ now()->toDateString() }}"
+                                   value="{{ old('expected_date', now()->toDateString()) }}" min="{{now()->toDateString() }}"
                                    class="form-control" required>
                         </div>
                         <div class="col-md-3">
@@ -95,7 +95,7 @@
 
                     <div class="mt-4 d-flex gap-2">
                         <button type="submit" class="btn btn-primary">Create booking</button>
-                        <a href="{{ route('reception.bookings.index') }}" class="btn btn-outline-secondary">Cancel</a>
+                        <a href="{{ route($bk . '.index') }}" class="btn btn-outline-secondary">Cancel</a>
                     </div>
                 </form>
             </div>

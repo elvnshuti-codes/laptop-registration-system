@@ -16,7 +16,7 @@
 
         <div class="card shadow border-0 text-center">
             <div class="card-header bg-dark text-white py-3">
-                <h5 class="mb-0">UNBS &middot; Visit Booking</h5>
+                <h5 class="mb-0">UNBS &middot; Visit Booking{{ $rig ? ' · Rig' : '' }}</h5>
             </div>
 
             <div class="card-body p-4">
@@ -39,12 +39,12 @@
                     </tr>
                     <tr>
                         <th class="text-muted fw-normal">Expected</th>
-                        <td class="fw-semibold">{{ $booking->expected_date->format('D, d M Y') }}@if ($booking->expected_time), {{ substr($booking->expected_time, 0, 5) }}@endif</td>
+                        <td class="fw-semibold">{{ $booking->expected_date->format('D, d M Y') }}@if($booking->expected_time), {{ substr($booking->expected_time, 0, 5) }}@endif</td>
                     </tr>
                     <tr>
                         <th class="text-muted fw-normal">Bring</th>
                         <td class="fw-semibold">
-                            {{ $booking->id_document_type === 'Other' && $booking->id_document_other ? $booking->id_document_other : $booking->id_document_type }}
+                            {{ $booking->id_document_type === 'Other' && $booking->id_document_other? $booking->id_document_other : $booking->id_document_type }}
                             <span class="font-monospace">&middot; {{ $booking->id_document_number }}</span>
                         </td>
                     </tr>
@@ -70,14 +70,14 @@
             </div>
 
             <div class="card-footer bg-white small text-muted">
-                Show this code at the Gate on the expected date only, and carry the document above.
+                Show this code at the {{ $rig ? 'Rig gate' : 'Gate' }} on the expected date only, and carry the document above.
             </div>
         </div>
 
         <div class="d-grid gap-2 mt-3 no-print">
             <button type="button" class="btn btn-primary" onclick="window.print()">Print</button>
-            <a href="{{ route('reception.bookings.create') }}" class="btn btn-outline-secondary">Book another visitor</a>
-            <a href="{{ route('reception.bookings.index') }}" class="btn btn-outline-secondary">All bookings</a>
+            <a href="{{ route($bk . '.create') }}" class="btn btn-outline-secondary">Book another visitor</a>
+            <a href="{{ route($bk . '.index') }}" class="btn btn-outline-secondary">All bookings</a>
         </div>
 
     </div>

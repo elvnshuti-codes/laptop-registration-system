@@ -189,6 +189,10 @@
         if ($u->can('manage rig checkpoint')) {
             $stations[] = ['group' => 'Rig', 'flat' => 'Rig', 'item' => 'Rig checkpoint', 'url' => route('rig.index'), 'active' => $on('rig.*')];
         }
+        if ($u->can('manage rig reception')) {
+            $stations[] = ['group' => 'Rig', 'flat' => 'Rig reception', 'item' => 'Rig reception', 'url' => route('rigrec.index'), 'active' => $on('rigrec.*')];
+        }
+        
         if ($isAdmin) {
             $admin[] = ['group' => 'People and access', 'label' => 'User access', 'url' => route('admin.report-access.index'), 'active' => $on('admin.report-access.*')];
             $admin[] = ['group' => 'Visitor setup', 'label' => 'Purposes of visit', 'url' => route('admin.purposes.index'), 'active' => $on('admin.purposes.*')];

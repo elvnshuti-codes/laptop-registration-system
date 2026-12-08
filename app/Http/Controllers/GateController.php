@@ -34,10 +34,15 @@ class GateController extends Controller
 
     // Returns a plain-language reason why a booking cannot be used today,
     // or null when it is fine.
-    private function bookingProblem(?VisitorBooking $booking): ?string
+    private function bookingProblem(?VisitorBooking $booking, bool $rig = false): ?string
     {
         if (! $booking) {
             return 'No booking found with that code. Check it and try again.';
+        }
+        if (($booking->site === 'rig') !== $rig) {
+            return $rig
+                ? "Booking {$booking->booking_code} is not for the Rig. Send the visitor to the Main Gate."
+                : "Booking {$booking->booking_code} is for the Rig. Send the visitor to the Rig gate.";
         }
         if ($booking->status === 'cancelled') {
             return "Booking {$booking->booking_code} was cancelled.";
@@ -67,11 +72,11 @@ class GateController extends Controller
         $booking = null;
         $rig = $request->routeIs('rig.*');
 
-        if ($request->filled('booking') && ! $rig) {
+        if ($request->filled('booking')) {
             $booking = VisitorBooking::where('booking_code', strtoupper(trim($request->input('booking'))))->first();
 
-            if ($problem = $this->bookingProblem($booking)) {
-                return redirect()->route('gate.create')->with('error', $problem);
+            if ($problem = $this->bookingProblem($booking, $rig)) {
+                return redirect()->route($rig ? 'rig.create' : 'gate.create')->with('error', $problem);
             }
         }
 
@@ -109,13 +114,14 @@ class GateController extends Controller
             return redirect()->route('vip.arrive', $code);
         }
 
+        $rig = $request->routeIs('rig.*');
         $booking = VisitorBooking::where('booking_code', $code)->first();
 
-        if ($problem = $this->bookingProblem($booking)) {
+        if ($problem = $this->bookingProblem($booking, $rig)) {
             return back()->withInput()->withErrors(['booking_code' => $problem]);
         }
 
-        return redirect()->route('gate.create', ['booking' => $booking->booking_code]);
+        return redirect()->route($rig ? 'rig.create' : 'gate.create', ['booking' => $booking->booking_code]);
     }
 
     // Handles form submission: validates, generates the ticket number
@@ -304,14 +310,14 @@ class GateController extends Controller
             $validated['site'] = 'rig';
         }
 
-        $visit = DB::transaction(function () use ($validated, $arrival, $leftItems, $officerId, $security, $arms, $waiver) {
+        $visit = DB::transaction(function () use ($validated, $arrival, $leftItems, $officerId, $security, $arms, $waiver, $rig) {
             // If this visitor came with a booking, lock it and re-check it,
             // so one booking can never be used twice.
             $booking = null;
             if (! empty($validated['booking_id'])) {
                 $booking = VisitorBooking::lockForUpdate()->find($validated['booking_id']);
 
-                if ($problem = $this->bookingProblem($booking)) {
+                if ($problem = $this->bookingProblem($booking, $rig)) {
                     throw ValidationException::withMessages(['booking_id' => $problem]);
                 }
             }

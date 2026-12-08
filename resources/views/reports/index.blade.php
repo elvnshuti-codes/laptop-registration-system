@@ -4,7 +4,8 @@
 
 @section('content')
 @php
-    $areaLabels = ['standard' => 'Standard House', 'sample' => 'Sample House'];
+
+$areaLabels = ['standard' => 'Standard House', 'sample' => 'Sample House', 'rig' => 'Rig'];
     $bar = fn ($n, $max) => $max > 0 ? round($n / $max * 100) : 0;
     $maxHour = $hours->max() ?? 0;
     $maxDay = $weekdays->max('count') ?? 0;
@@ -15,7 +16,7 @@
         <h3 class="mb-0">Reports</h3>
         <div class="text-muted">
             {{ $f['from']->format('d M Y') }} &ndash; {{ $f['to']->format('d M Y') }}
-            &middot; {{ collect($f['areas'])->map(fn ($a) => $areaLabels[$a])->implode(' + ') }}
+            &middot; {{ collect($f['areas'])->map(fn ($a) => $areaLabels[$a] ?? ucfirst($a))->implode(' + ') }}
         </div>
     </div>
     <div class="d-flex gap-2">

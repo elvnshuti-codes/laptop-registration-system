@@ -10,11 +10,11 @@
             <small class="opacity-75">Expected visitors, from the last 7 days onward</small>
         </div>
         <div>
-            <a href="{{ route('reception.index') }}" class="btn btn-light btn-sm">Back to reception</a>
-            <a href="{{ route('reception.bookings.create') }}" class="btn btn-warning btn-sm">Pre-book a visitor</a>
-            @can('manage vip visitors')
+            <a href="{{ route($rig ? 'rigrec.index' : 'reception.index') }}" class="btn btn-light btn-sm">Back to reception</a>
+            <a href="{{ route($bk . '.create') }}" class="btn btn-warning btn-sm">Pre-book a visitor</a>
+            @if (! $rig) @can('manage vip visitors')
                 <a href="{{ route('vip.booking.create') }}" class="btn btn-dark btn-sm">Book a VIP</a>
-            @endcan
+            @endcan @endif
         </div>
     </div>
 
@@ -40,7 +40,7 @@
                             @php $expired = $b->status === 'expected' && $b->expected_date->lt(today()); @endphp
                             <tr>
                                 <td class="font-monospace fw-semibold">
-                                    <a href="{{ route('reception.bookings.show', $b) }}" class="text-decoration-none">{{ $b->booking_code }}</a>
+                                    <a href="{{ route($bk . '.show', $b) }}" class="text-decoration-none">{{ $b->booking_code }}</a>
                                 </td>
                                 <td>{{ $b->name }}</td>
                                 <td>{{ $b->meeting_with }}</td>
@@ -61,7 +61,7 @@
                                 <td>{{ $b->createdBy->name ?? '—' }}</td>
                                 <td class="text-end">
                                     @if ($b->status === 'expected' && ! $expired)
-                                        <form method="POST" action="{{ route('reception.bookings.cancel', $b) }}" class="d-inline"
+                                        <form method="POST" action="{{ route($bk . '.cancel', $b) }}" class="d-inline"
                                               onsubmit="return confirm('Cancel booking {{ $b->booking_code }} for {{ $b->name }}?');">
                                             @csrf
                                             <button type="submit" class="btn btn-sm btn-outline-danger">Cancel</button>

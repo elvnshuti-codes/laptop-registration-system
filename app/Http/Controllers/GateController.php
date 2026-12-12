@@ -425,15 +425,38 @@ class GateController extends Controller
 
     // --- Check-out --------------------------------------------------------
 
+    // The same check-out screens serve the Main Gate and the Rig: the route decides which.
+    private function isRig(): bool
+    {
+        return request()->routeIs('rig.*');
+    }
+
+    // Route-name prefix and flag the check-out screens need.
+    private function exitData(): array
+    {
+        $rig = $this->isRig();
+
+        return ['rig' => $rig, 'cp' => $rig ? 'rig.checkout' : 'gate.checkout'];
+    }
+
+    // A Rig visitor is checked out at the Rig, never at the Main Gate, and the other way round.
+    private function wrongGate(VisitorVisit $visit): ?string
+    {
+        return ($visit->site === 'rig') !== $this->isRig()
+            ? ($this->isRig()
+                ? "{$visit->name} is not a Rig visitor. Check out at the Main Gate."
+                : "{$visit->name} is a Rig visitor. Check out at the Rig gate.")
+            : null;
+    }
+
     // Finds a visitor still on site from a scanned or typed visit code.
     private function findOnSiteVisit(string $code): ?VisitorVisit
     {
         // Barcodes carry hyphens, printed codes carry slashes: treat them the same.
         $code = str_replace('/', '-', trim($code));
 
-        // Rig visitors are checked out at the Rig, never at the main Gate.
         return VisitorVisit::whereNull('gate_checked_out_at')
-            ->where('site', '!=', 'rig')
+            ->where('site', $this->isRig() ? '=' : '!=', 'rig')
             ->whereRaw("REPLACE(visit_code, '/', '-') = ?", [$code])
             ->first();
     }
@@ -444,13 +467,13 @@ class GateController extends Controller
     {
         $visits = VisitorVisit::whereNotNull('gate_checked_in_at')
             ->whereNull('gate_checked_out_at')
-            ->where('site', '!=', 'rig')
+            ->where('site', $this->isRig() ? '=' : '!=', 'rig')
             ->with(['devices', 'receptions', 'sampleReception', 'exceptions'])
             ->withCount(['devices as devices_on_site' => fn ($q) => $q->whereNull('device_checked_out_at')])
             ->orderBy('gate_checked_in_at')
             ->get();
 
-        return view('gate.checkout', compact('visits'));
+        return view('gate.checkout', compact('visits') + $this->exitData());
     }
 
     // Scan or type a visit code to jump straight to that visitor's check-out page.
@@ -472,41 +495,45 @@ class GateController extends Controller
                 ->withErrors(['code' => "{$visit->name} has not been cleared at Entry. Send the visitor to Entry for device check-out first."]);
         }
 
-        return redirect()->route('gate.checkout.show', $visit);
+        return redirect()->route($this->exitData()['cp'] . '.show', $visit);
     }
 
     // The visitor's check-out page: what to collect, device status, confirm.
     public function checkoutShow(VisitorVisit $visit)
     {
-        abort_if($visit->site === 'rig', 403, 'Rig visitors are checked out at the Rig.');
+        abort_if($this->wrongGate($visit) !== null, 403, (string) $this->wrongGate($visit));
+
+        $cp = $this->exitData()['cp'];
 
         if ($visit->gate_checked_out_at) {
             return redirect()
-                ->route('gate.checkout.done', $visit)
+                ->route($cp . '.done', $visit)
                 ->with('error', "{$visit->name} is already checked out.");
         }
 
         // Strict order: Entry must clear the visitor before the Gate checks them out.
         if (! $visit->entry_cleared_at) {
             return redirect()
-                ->route('gate.checkout.index')
+                ->route($cp . '.index')
                 ->with('error', "{$visit->name} has not been cleared at Entry. Send the visitor to Entry for device check-out first.");
         }
 
         $visit->load(['devices', 'exceptions.recordedBy', 'arrival', 'leftItems.handler', 'security.handler', 'arms', 'detail']);
 
-        return view('gate.checkout-show', compact('visit'));
+        return view('gate.checkout-show', compact('visit') + $this->exitData());
     }
 
     // Final step: guards, two confirmations, then record the exit.
     public function checkout(Request $request, VisitorVisit $visit)
     {
-        abort_if($visit->site === 'rig', 403, 'Rig visitors are checked out at the Rig.');
+        abort_if($this->wrongGate($visit) !== null, 403, (string) $this->wrongGate($visit));
+
+        $cp = $this->exitData()['cp'];
 
         // Guard 1: already left.
         if ($visit->gate_checked_out_at) {
             return redirect()
-                ->route('gate.checkout.done', $visit)
+                ->route($cp . '.done', $visit)
                 ->with('error', "{$visit->name} is already checked out.");
         }
 
@@ -580,33 +607,37 @@ class GateController extends Controller
         // Visitors who left things at the gate get a printable return receipt.
         if ($visit->leftItems->isNotEmpty() || $visit->arms->isNotEmpty()) {
             return redirect()
-                ->route('gate.checkout.receipt', $visit)
+                ->route($cp . '.receipt', $visit)
                 ->with('success', "{$visit->name} checked out.");
         }
 
         return redirect()
-            ->route('gate.checkout.done', $visit)
+            ->route($cp . '.done', $visit)
             ->with('success', "{$visit->name} checked out.");
     }
 
     // Printable receipt: what was handed back to the visitor at check-out.
     public function receipt(VisitorVisit $visit)
     {
+        abort_if($this->wrongGate($visit) !== null, 403, (string) $this->wrongGate($visit));
+
         if (! $visit->gate_checked_out_at) {
-            return redirect()->route('gate.checkout.show', $visit);
+            return redirect()->route($this->exitData()['cp'] . '.show', $visit);
         }
 
         $visit->load(['leftItems.handler', 'leftItems.returner', 'arms.returner', 'security.handler']);
 
-        return view('gate.receipt', compact('visit'));
+        return view('gate.receipt', compact('visit') + $this->exitData());
     }
 
     // Summary of the completed visit.
     public function checkoutDone(VisitorVisit $visit)
     {
+        abort_if($this->wrongGate($visit) !== null, 403, (string) $this->wrongGate($visit));
+
         // Not finished yet: send the officer back to the check-out page.
         if (! $visit->gate_checked_out_at) {
-            return redirect()->route('gate.checkout.show', $visit);
+            return redirect()->route($this->exitData()['cp'] . '.show', $visit);
         }
 
         $minutes = (int) abs(
@@ -614,6 +645,6 @@ class GateController extends Controller
         );
         $duration = intdiv($minutes, 60) . ' h ' . ($minutes % 60) . ' min';
 
-        return view('gate.checkout-done', compact('visit', 'duration'));
+        return view('gate.checkout-done', compact('visit', 'duration') + $this->exitData());
     }
 }

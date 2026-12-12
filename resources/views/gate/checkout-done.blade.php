@@ -36,7 +36,7 @@
             </div>
 
             <div class="card-footer bg-white py-3">
-                <a href="{{ route('gate.checkout.index') }}" class="btn btn-primary">Next visitor</a>
+                <a href="{{ route($cp . '.index') }}" class="btn btn-primary">Next visitor</a>
             </div>
         </div>
 

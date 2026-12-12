@@ -69,7 +69,7 @@
                 @endif
             </div>
             <div class="card-footer bg-white">
-                <a href="{{ route('gate.checkout.index') }}" class="btn btn-outline-secondary btn-sm">Back to list</a>
+                <a href="{{ route($cp . '.index') }}" class="btn btn-outline-secondary btn-sm">Back to list</a>
             </div>
         </div>
     </div>
@@ -112,7 +112,7 @@
                         <div class="alert alert-secondary">No devices were registered for this visitor.</div>
                     @endif
 
-                    <form method="POST" action="{{ route('gate.checkout', $visit) }}">
+                    <form method="POST" action="{{ route($cp, $visit) }}">
                         @csrf
 
                         @if ($visit->leftItems->isNotEmpty() || $visit->arms->isNotEmpty())

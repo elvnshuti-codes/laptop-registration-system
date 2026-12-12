@@ -6,7 +6,7 @@
 <div class="card shadow-sm border-0 mb-4">
     <div class="card-body p-4">
         <h5>Scan the visitor's ticket</h5>
-        <form method="GET" action="{{ route('gate.checkout.lookup') }}">
+        <form method="GET" action="{{ route($cp . '.lookup') }}">
             <div class="input-group input-group-lg">
                 <input type="text" name="code" value="{{ old('code') }}"
                        class="form-control @error('code') is-invalid @enderror"
@@ -22,9 +22,9 @@
     <div class="card-header bg-primary text-white py-3 d-flex justify-content-between align-items-center">
         <div>
             <h4 class="mb-0">Visitors On Site</h4>
-            <small class="opacity-75">Checkpoint 1 &middot; Main Gate check-out</small>
+            <small class="opacity-75">{{ $rig ? 'Rig checkpoint' : 'Checkpoint 1 · Main Gate' }} &middot; check-out</small>
         </div>
-        <span class="badge bg-light text-dark fs-6">{{ $visits->count() }} on site</span>
+        <span class="badge bg-light text-dark fs-6">{{ $visits->count() }} onsite</span>
     </div>
 
     <div class="card-body p-4">
@@ -70,7 +70,7 @@
                                 </td>
                                 <td><span class="badge {{ $badge }}">{{ $stage }}</span></td>
                                 <td class="text-end">
-                                    <a href="{{ route('gate.checkout.show', $visit) }}"
+                                    <a href="{{ route($cp . '.show', $visit) }}"
                                        class="btn btn-sm btn-danger @unless ($ready) disabled @endunless"
                                        @unless ($ready) aria-disabled="true" tabindex="-1" title="Not cleared at Entry yet" @endunless>
                                         Check Out

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
+use App\Models\VisitException;
 use App\Models\VisitorReception;
 use App\Models\VisitorVisit;
 use App\Models\VisitPurpose;
@@ -80,7 +81,15 @@ class RigReceptionController extends Controller
             ];
         });
 
-        return view('rig-reception.index', compact('rows'));
+        // Rig visitors the Rig officer recorded as leaving unserved, until someone acknowledges them.
+        $unserved = VisitException::where('type', 'left_unserved')
+            ->whereNull('acknowledged_at')
+            ->whereHas('visit', fn ($q) => $q->where('site', 'rig'))
+            ->with(['visit', 'recordedBy'])
+            ->latest()
+            ->get();
+
+        return view('rig-reception.index', compact('rows', 'unserved'));
     }
 
     public function lookup(Request $request)
@@ -226,5 +235,22 @@ class RigReceptionController extends Controller
         $reception->update(['served' => true, 'served_at' => now(), 'note' => $validated['note'] ?? null]);
 
         return back()->with('success', 'Marked as served.');
+    }
+
+    // The receptionist confirms they have seen a "left without being served" record.
+    public function acknowledge(Request $request, VisitException $exception)
+    {
+        abort_unless($exception->type === 'left_unserved' && $exception->visit?->site === 'rig', 404);
+
+        if ($exception->acknowledged_at) {
+            return back()->with('error', 'That record was already acknowledged.');
+        }
+
+        $exception->update([
+            'acknowledged_by' => $request->user()->id,
+            'acknowledged_at' => now(),
+        ]);
+
+        return back()->with('success', "Acknowledged: {$exception->visit->name}.");
     }
 }

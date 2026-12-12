@@ -10,6 +10,7 @@ use App\Models\VisitorVisit;
 use App\Support\Checkpoint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class EntryController extends Controller
@@ -51,7 +52,7 @@ class EntryController extends Controller
             return null;
         }
 
-        return 'This visitor is for ' . Checkpoint::siteLabel($site) . ', not ' . Checkpoint::siteLabel($mine) . '.';
+        return 'This visitor is for ' . Checkpoint::siteLabel($site) . ', not ' . Checkpoint::siteLabel($mine). '.';
     }
 
     // The area's name as written on records, and its reception.
@@ -71,6 +72,26 @@ class EntryController extends Controller
         if ($message = $this->locationMismatch($visit)) {
             abort(403, $message);
         }
+    }
+
+    // Rig visitors who never go through reception (Gym, and Security visitors given a waiver at the Gate)
+    // need no service decision before their devices are released.
+    private function skipsReception(VisitorVisit $visit): bool
+    {
+        if ($this->visitSite($visit) !== 'rig') {
+            return false;
+        }
+
+        $purpose = Str::lower((string) $visit->purpose);
+
+        return Str::contains($purpose, 'gym')
+            || (Str::contains($purpose, 'security') && $visit->waivers()->exists());
+    }
+
+    // Served, or a reason recorded, or a visitor who does not go through reception.
+    private function exitOk(VisitorVisit $visit): bool
+    {
+        return $visit->exitApproved() || $this->skipsReception($visit);
     }
 
     // Finds a visitor currently on site from a scanned or typed visit code.
@@ -239,8 +260,8 @@ class EntryController extends Controller
 
         $visit->load('devices');
 
-        $served = $visit->isServed();
-        $approved = $visit->exitApproved();
+        $served = $visit->isServed() || $this->skipsReception($visit);
+        $approved = $this->exitOk($visit);
         $area = $this->receptionLabel($visit);
         $reasons = UnservedReason::orderBy('is_system')->orderBy('name')->get();
         $receptionists = $this->receptionNames($visit);
@@ -256,7 +277,7 @@ class EntryController extends Controller
         $this->guardLocation($visit);
 
         // Devices are released only after Entry has decided about an unserved visitor.
-        if (! $visit->exitApproved()) {
+        if (! $this->exitOk($visit)) {
             return back()->withErrors(['sticker_code' => 'This visitor has not been served. Send them back to Reception, or record why they are leaving, before releasing devices.']);
         }
 
@@ -307,7 +328,7 @@ class EntryController extends Controller
         return null;
     }
 
-    // Records the clearance. A visitor who never went through Entry at check-inis logged first.
+    // Records the clearance. A visitor who never went through Entry at check-in is logged first.
     private function clearForExit(VisitorVisit $visit): void
     {
         $update = [];
@@ -340,8 +361,8 @@ class EntryController extends Controller
             return back()->with('error', $message);
         }
 
-        if (! $visit->exitApproved()) {
-            return back()->with('error', 'This visitor has not been served. Sendthem back, or record why they are leaving.');
+        if (! $this->exitOk($visit)) {
+            return back()->with('error', 'This visitor has not been served. Send them back, or record why they are leaving.');
         }
 
         if ($visit->devices()->whereNull('device_checked_out_at')->exists()) {

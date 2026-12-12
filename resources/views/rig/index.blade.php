@@ -32,6 +32,16 @@
         </a>
     </div>
 
+    <div class="col-6 col-lg-3">
+        <a href="{{ route('rig.checkout.index') }}" class="tile bg-danger">
+            <div>
+                <div class="tile-title">Visitor check-out</div>
+                <div class="tile-hint">Hand back items, then exit</div>
+            </div>
+            <div class="tile-count">{{ $visits->count() }} <span class="fs-6 fw-normal">at the Rig</span></div>
+        </a>
+    </div>
+
     @can('manage staff entry')
         <div class="col-6 col-lg-3">
             <a href="{{ route('entry.staff.index') }}" class="tile bg-success">
@@ -62,6 +72,19 @@
             </a>
         </div>
     @endcan
+</div>
+
+<div class="card shadow-sm border-0 mb-3">
+    <div class="card-body">
+        <form method="GET" action="{{ route('rig.checkout.lookup') }}">
+            <label for="checkout_code" class="form-label fw-semibold">Check out a visitor</label>
+            <div class="input-group input-group-lg">
+                <input type="text" id="checkout_code" name="code" class="form-control font-monospace"
+                       placeholder="Scan or type the visit code" autocomplete="off">
+                <button class="btn btn-danger" type="submit">Find visitor</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 @can('manage visitor devices')
@@ -98,6 +121,13 @@
                     @can('manage visitor devices')
                         <a href="{{ route('entry.visits.show', $visit) }}" class="btn btn-sm btn-outline-success">Devices</a>
                     @endcan
+                    @if ($visit->entry_cleared_at)
+                        <a href="{{ route('rig.checkout.show', $visit) }}" class="btn btn-sm btn-danger">Check out</a>
+                    @else
+                        @can('manage visitor devices')
+                            <a href="{{ route('entry.visits.checkout', $visit) }}" class="btn btn-sm btn-outline-danger">Release to exit</a>
+                        @endcan
+                    @endif
                 </div>
             </div>
         @empty

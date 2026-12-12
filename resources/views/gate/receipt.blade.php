@@ -100,7 +100,7 @@
 
         <div class="d-grid gap-2 mt-4 no-print">
             <button type="button" class="btn btn-primary btn-lg" onclick="window.print()">Print Receipt</button>
-            <a href="{{ route('gate.checkout.done', $visit) }}" class="btn btn-outline-secondary">Continue</a>
+            <a href="{{ route($cp . '.done', $visit) }}" class="btn btn-outline-secondary">Continue</a>
         </div>
 
     </div>

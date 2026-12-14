@@ -199,6 +199,8 @@
             $admin[] = ['group' => 'Visitor setup', 'label' => 'Sample types', 'url' => route('admin.sample-types.index'), 'active' => $on('admin.sample-types.*')];
             $admin[] = ['group' => 'Visitor setup', 'label' => 'Unserved reasons', 'url' => route('admin.reasons.index'), 'active' => $on('admin.reasons.*')];
             $admin[] = ['group' => 'Stickers', 'label' => 'Labels', 'url' => route('labels.index'), 'active' => $on('labels.*')];
+            $admin[] = ['group' => 'Security guards', 'label' => 'Guard register', 'url' => route('admin.guards.index'), 'active' => $on('admin.guards.*') && ! $on('admin.guards.setup*')];
+            $admin[] = ['group' => 'Security guards', 'label' => 'Guard setup', 'url' => route('admin.guards.setup'), 'active' => $on('admin.guards.setup*')];
         }
     @endphp
 

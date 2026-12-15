@@ -103,6 +103,7 @@
                             <td class="text-end text-nowrap">
                                 <a href="{{ route('admin.guards.cards', ['ids' => [$guard->id]]) }}" target="_blank" class="btn btn-sm btn-outline-primary">Card</a>
                                 <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#edit-{{ $guard->id }}">Edit</button>
+                                <button type="submit" form="reissue-{{ $guard->id }}" class="btn btn-sm btn-outline-warning" onclick="return confirm('Issue a new card? The old card stops working immediately.')">New card</button>
                                 <button type="submit" form="toggle-{{ $guard->id }}" class="btn btn-sm btn-outline-danger">{{ $guard->is_active ? 'Switch off' : 'Switch on' }}</button>
                             </td>
                         </tr>
@@ -135,6 +136,7 @@
 @foreach ($guards as $guard)
     <form id="upd-{{ $guard->id }}" method="POST" action="{{ route('admin.guards.update', $guard) }}">@csrf @method('PUT')</form>
     <form id="toggle-{{ $guard->id }}" method="POST" action="{{ route('admin.guards.toggle', $guard) }}">@csrf</form>
+    <form id="reissue-{{ $guard->id }}" method="POST" action="{{ route('admin.guards.reissue', $guard) }}">@csrf</form>
 @endforeach
 @endsection
 

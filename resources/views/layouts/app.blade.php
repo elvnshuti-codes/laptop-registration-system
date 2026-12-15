@@ -166,6 +166,10 @@
             $insights[] = ['flat' => 'Walk-in gadgets', 'item' => 'Walk-in gadgets', 'url' => route('labels.gadgets.report'), 'active' => $on('labels.gadgets.report')];
         }
 
+        if ($u->can('view guard attendance')) {
+            $insights[] = ['flat' => 'Guard attendance', 'item' => 'Guard attendance', 'url' => route('guardreports.attendance'), 'active' => $on('guardreports.*')];
+        }
+
         // Administration.
         $admin = [];
         if ($u->can('manage users')) {
@@ -193,6 +197,10 @@
             $stations[] = ['group' => 'Rig', 'flat' => 'Rig reception', 'item' => 'Rig reception', 'url' => route('rigrec.index'), 'active' => $on('rigrec.*')];
         }
         
+        if ($u->can('manage guard desk')) {
+            $stations[] = ['group' => 'Security', 'flat' => 'Guard desk', 'item' => 'Guard desk', 'url' => route('guarddesk.index'), 'active' => $on('guarddesk.*')];
+        }
+
         if ($isAdmin) {
             $admin[] = ['group' => 'People and access', 'label' => 'User access', 'url' => route('admin.report-access.index'), 'active' => $on('admin.report-access.*')];
             $admin[] = ['group' => 'Visitor setup', 'label' => 'Purposes of visit', 'url' => route('admin.purposes.index'), 'active' => $on('admin.purposes.*')];

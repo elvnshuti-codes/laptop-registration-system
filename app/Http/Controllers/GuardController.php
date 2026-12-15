@@ -67,6 +67,15 @@ class GuardController extends Controller
         return back()->with('success', $guard->is_active ? "{$guard->full_name} is active." : "{$guard->full_name} is switched off: the card will no longer clock in.");
     }
 
+    // A lost or copied card: a new secret code, and the old card stops working at once.
+    public function reissue(Guard $guard)
+    {
+        $guard->forceFill(['card_code' => Guard::newCardCode()])->save();
+
+        return redirect()->route('admin.guards.cards', ['ids' => [$guard->id]])
+            ->with('success', "New card issued for {$guard->full_name}. The old card no longer works: print this one and destroy the old one.");
+    }
+
     // A CSV with the columns S/No, Guard Nbr and Full Names. Nothing is kept: the file is read and thrown away.
     public function import(Request $request)
     {

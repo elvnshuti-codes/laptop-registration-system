@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 class UserManagementController extends Controller
@@ -27,10 +28,29 @@ class UserManagementController extends Controller
     {
         abort_unless(auth()->user()->can('manage users'), 403);
 
-    $roles = Role::all();
+    $roles = Role::orderBy('name')->get();
 
     return view('users.create', ['roles' => $roles]);
     }
+
+    // The rules shared by "add" and "edit". A person can hold one or more roles.
+    private function roleRules(Request $request): array
+    {
+        $entryOfficer = in_array('Entry Officer', (array) $request->input('roles', []), true);
+
+        return [
+            'roles' => 'required|array|min:1',
+            'roles.*' => 'string|exists:roles,name',
+            'location' => [Rule::requiredIf($entryOfficer), 'nullable', Rule::in(User::LOCATIONS)],
+        ];
+    }
+
+    private const ROLE_MESSAGES = [
+        'roles.required' => 'Choose at least one role.',
+        'roles.min' => 'Choose at least one role.',
+        'roles.*.exists' => 'That role does not exist.',
+        'location.required' => 'Choose where this Entry Officer works.',
+    ];
 
     /**
      * Store a newly created resource in storage.
@@ -43,11 +63,9 @@ class UserManagementController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:8',
-            'role' => 'required|exists:roles,name',
-            'location' => ['required_if:role,Entry Officer', 'nullable', Rule::in(User::LOCATIONS)],
-        ], [
-            'location.required_if' => 'Choose where this Entry Officer works.',
-        ]);
+        ] + $this->roleRules($request), self::ROLE_MESSAGES);
+
+        $roles = array_values(array_unique($validated['roles']));
     
         $user = User::create([
             'name' => $validated['name'],
@@ -55,10 +73,10 @@ class UserManagementController extends Controller
             'password' => $validated['password'],
             'must_change_password' => true,
             // Only Entry Officers have a location.
-            'location' => $validated['role'] === 'Entry Officer' ? $validated['location'] : null,
+            'location' => in_array('Entry Officer', $roles, true) ? $validated['location'] : null,
         ]);
     
-        $user->assignRole($validated['role']);
+        $user->syncRoles($roles);
     
         return redirect()->route('users.index')->with('success', 'User created successfully.');
 
@@ -79,7 +97,7 @@ class UserManagementController extends Controller
     {
         abort_unless(auth()->user()->can('manage users'), 403);
 
-    $roles = Role::all();
+    $roles = Role::orderBy('name')->get();
 
     return view('users.edit', ['user' => $user, 'roles' => $roles]);
     }
@@ -94,18 +112,21 @@ class UserManagementController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email,' . $user->id,
-            'role' => 'required|exists:roles,name',
-            'location' => ['required_if:role,Entry Officer', 'nullable', Rule::in(User::LOCATIONS)],
             'password' => 'nullable|string|min:8',
-        ], [
-            'location.required_if' => 'Choose where this Entry Officer works.',
-        ]);
+        ] + $this->roleRules($request), self::ROLE_MESSAGES);
+
+        $roles = array_values(array_unique($validated['roles']));
+
+        // Nobody can lock themselves out by removing their own Administrator role.
+        if ($user->id === auth()->id() && $user->hasRole('Administrator') && ! in_array('Administrator', $roles, true)) {
+            throw ValidationException::withMessages(['roles' => 'You cannot remove the Administrator role from your own account.']);
+        }
     
         $user->update([
             'name' => $validated['name'],
             'email' => $validated['email'],
             // Only Entry Officers have a location.
-            'location' => $validated['role'] === 'Entry Officer' ? $validated['location'] : null,
+            'location' => in_array('Entry Officer', $roles, true) ? $validated['location'] : null,
         ]);
 
         if (!empty($validated['password'])) {
@@ -116,7 +137,7 @@ class UserManagementController extends Controller
         }
     
     
-        $user->syncRoles([$validated['role']]);
+        $user->syncRoles($roles);
     
         return redirect()->route('users.index')->with('success', 'User updated successfully.');
     

@@ -32,18 +32,21 @@
         </div>
 
         <div class="mb-3">
-            <label class="form-label">Role</label>
-            <select name="role" class="form-select @error('role') is-invalid @enderror">
-                <option value="">-- Select a role --</option>
+            <label class="form-label">Roles <span class="text-muted">(tick one or more)</span></label>
+            <div class="border rounded p-2 bg-white @error('roles') border-danger @enderror">
+                @php $chosen = old('roles', []); @endphp
                 @foreach ($roles as $role)
-                    <option value="{{ $role->name }}" {{ old('role') == $role->name ? 'selected' : '' }}>
-                        {{ $role->name }}
-                    </option>
+                    <div class="form-check">
+                        <input class="form-check-input role-box" type="checkbox" name="roles[]" value="{{ $role->name }}"
+                               id="role-{{ $role->id }}" @checked(in_array($role->name, $chosen, true))>
+                        <label class="form-check-label" for="role-{{ $role->id }}">{{ $role->name }}</label>
+                    </div>
                 @endforeach
-            </select>
-            @error('role')
+            </div>
+            @error('roles')
                 <div class="text-danger">{{ $message }}</div>
             @enderror
+            <div class="form-text">A person with several roles gets the menus and permissions of all of them.</div>
         </div>
 
         <div class="mb-3" id="location_wrap">
@@ -51,7 +54,7 @@
             <select name="location" class="form-select @error('location') is-invalid @enderror">
                 <option value="">-- Select a location --</option>
                 @foreach (\App\Models\User::LOCATIONS as $location)
-                    <option value="{{ $location }}" {{ old('location') == $location ? 'selected' : '' }}>{{ $location }}</option>
+                    <option value="{{ $location }}" {{ old('location') == $location ? 'selected': '' }}>{{ $location }}</option>
                 @endforeach
             </select>
             @error('location')
@@ -62,17 +65,18 @@
         <button type="submit" class="btn btn-primary">Create User</button>
     </form>
 
-@endsection 
+@endsection
 
 @section('scripts')
 <script>
-    // The Location box only matters for Entry Officers.
-    const roleSelect = document.querySelector('select[name="role"]');
+    // The Location box only matters when Entry Officer is one of the roles.
     const locationWrap = document.getElementById('location_wrap');
+    const roleBoxes = document.querySelectorAll('.role-box');
     function toggleLocation() {
-        locationWrap.style.display = roleSelect.value === 'Entry Officer' ? '' : 'none';
+        const entry = Array.from(roleBoxes).some(function (box) { return box.checked && box.value === 'Entry Officer'; });
+        locationWrap.style.display = entry ? '' : 'none';
     }
-    roleSelect.addEventListener('change', toggleLocation);
+    roleBoxes.forEach(function (box) { box.addEventListener('change', toggleLocation); });
     toggleLocation();
 </script>
 @endsection

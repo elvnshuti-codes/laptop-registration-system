@@ -10,6 +10,7 @@ class ReportAccess
         'view visitor records' => ['Visitor records and follow-up list', 'Search any visitor, open their timeline, see the follow-up list.'],
         'export reports' => ['CSV downloads', 'Download reports and records as CSV files.'],
         'view all workload' => ["All receptionists' workload", 'Without this, the person sees only their own figure.'],
+        'view guard attendance' => ['Guard attendance report', 'Every security officer\'s duties: date, clock-in and clock-out, shift, time worked and present or absent.'],
     ];
 
     // Which area's data the person may see in reports and records, and who may serve Rig visitors.

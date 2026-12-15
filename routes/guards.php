@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\GuardAttendanceController;
 use App\Http\Controllers\GuardController;
+use App\Http\Controllers\GuardDeskController;
 use App\Http\Controllers\GuardSetupController;
 use Illuminate\Support\Facades\Route;
 
@@ -13,10 +15,31 @@ Route::middleware(['auth', 'force.password.change', 'permission:manage guard set
         Route::get('/cards', [GuardController::class, 'cards'])->name('cards');
         Route::put('/{guard}', [GuardController::class, 'update'])->whereNumber('guard')->name('update');
         Route::post('/{guard}/toggle', [GuardController::class, 'toggle'])->whereNumber('guard')->name('toggle');
+        Route::post('/{guard}/reissue', [GuardController::class, 'reissue'])->whereNumber('guard')->name('reissue');
 
         Route::get('/setup', [GuardSetupController::class, 'index'])->name('setup');
         Route::post('/setup/{kind}', [GuardSetupController::class, 'store'])->name('setup.store');
         Route::put('/setup/{kind}/{id}', [GuardSetupController::class, 'update'])->whereNumber('id')->name('setup.update');
         Route::post('/setup/{kind}/{id}/toggle', [GuardSetupController::class, 'toggle'])->whereNumber('id')->name('setup.toggle');
         Route::delete('/setup/{kind}/{id}', [GuardSetupController::class, 'destroy'])->whereNumber('id')->name('setup.destroy');
+    });
+
+// The guard desk: clock officers in and out by scanning their card.
+Route::middleware(['auth', 'force.password.change', 'permission:manage guard desk'])
+    ->prefix('guard-desk')->name('guarddesk.')->group(function () {
+        Route::get('/', [GuardDeskController::class, 'index'])->name('index');
+        Route::post('/scan', [GuardDeskController::class, 'scan'])->name('scan');
+        Route::get('/in/{guard}', [GuardDeskController::class, 'in'])->whereNumber('guard')->name('in');
+        Route::post('/in/{guard}', [GuardDeskController::class, 'clockIn'])->whereNumber('guard')->name('clockin');
+        Route::get('/ticket/{duty}', [GuardDeskController::class, 'ticket'])->whereNumber('duty')->name('ticket');
+        Route::get('/out/{duty}', [GuardDeskController::class, 'out'])->whereNumber('duty')->name('out');
+        Route::post('/out/{duty}', [GuardDeskController::class, 'clockOut'])->whereNumber('duty')->name('clockout');
+        Route::get('/done/{duty}', [GuardDeskController::class, 'done'])->whereNumber('duty')->name('done');
+    });
+
+// Guard attendance report.
+Route::middleware(['auth', 'force.password.change', 'permission:view guard attendance'])
+    ->prefix('reports/guard-attendance')->name('guardreports.')->group(function () {
+        Route::get('/', [GuardAttendanceController::class, 'index'])->name('attendance');
+        Route::get('/csv', [GuardAttendanceController::class, 'csv'])->name('attendance.csv');
     });

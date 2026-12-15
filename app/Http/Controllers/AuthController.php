@@ -105,6 +105,7 @@ class AuthController extends Controller
                 'view visitor records' => 'records.index',
                 'manage staff devices' => 'staff.employees.index',
                 'view registrations' => 'registrations.index',
+                'manage guard desk' => 'guarddesk.index',
             ];
     
             foreach ($landing as $permission => $route) {

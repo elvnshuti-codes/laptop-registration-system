@@ -5,6 +5,7 @@
 @section('content')
 <style>
     .card-sheet { display: grid; grid-template-columns: repeat(auto-fill, 85.6mm); gap: 6mm; justify-content: center; }
+    .card-wrap { break-inside: avoid; page-break-inside: avoid; }
     .guard-card {
         width: 85.6mm; height: 54mm; border: 1px solid #adb5bd; border-radius: 3mm; background: #fff;
         padding: 3.5mm 4mm; display: flex; flex-direction: column; justify-content: space-between;
@@ -29,7 +30,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3 no-print">
     <div>
         <h3 class="mb-0">Guard cards ({{ $guards->count() }})</h3>
-        <div class="text-muted small">Print on card stock or sticker sheets. The barcode is the officer's secret code: do not show it as text.</div>
+        <div class="text-muted small">Print on card stock or sticker sheets. The barcode is the officer's secret code: the code below each card is shown on screen only and is not printed.</div>
     </div>
     <div class="d-flex gap-2">
         <button type="button" class="btn btn-primary" onclick="window.print()">Print</button>
@@ -39,6 +40,7 @@
 
 <div class="card-sheet">
     @forelse ($guards as $guard)
+        <div class="card-wrap">
         <div class="guard-card">
             <div class="head">
                 <img src="{{ asset('images/unbs-logo.png') }}" alt="UNBS">
@@ -53,6 +55,8 @@
             </div>
             <svg class="card-barcode" data-code="{{ $guard->card_code }}"></svg>
             <div class="foot">Property of UNBS. If found, return to UNBS security.</div>
+        </div>
+        <div class="no-print text-center small text-muted mt-1">Secret code (screen only, never printed): <span class="font-monospace user-select-all">{{ $guard->card_code }}</span></div>
         </div>
     @empty
         <div class="alert alert-info">No officers to print.</div>

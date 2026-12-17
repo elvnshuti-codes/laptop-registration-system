@@ -4,8 +4,7 @@
 
 @section('content')
 @php
-
-$areaLabels = ['standard' => 'Standard House', 'sample' => 'Sample House', 'rig' => 'Rig'];
+    $areaLabels = ['standard' => 'Standard House', 'sample' => 'Sample House', 'rig' => 'Rig'];
     $bar = fn ($n, $max) => $max > 0 ? round($n / $max * 100) : 0;
     $maxHour = $hours->max() ?? 0;
     $maxDay = $weekdays->max('count') ?? 0;
@@ -69,9 +68,10 @@ $areaLabels = ['standard' => 'Standard House', 'sample' => 'Sample House', 'rig'
                 <div class="col-6 col-md-2">
                     <label for="area" class="form-label small fw-semibold mb-1">Area</label>
                     <select id="area" name="area" class="form-select form-select-sm">
-                        <option value="all" @selected($f['area'] === 'all')>Both</option>
-                        <option value="standard" @selected($f['area'] === 'standard')>Standard House</option>
-                        <option value="sample" @selected($f['area'] === 'sample')>Sample House</option>
+                        <option value="all" @selected($f['area'] === 'all')>All areas</option>
+                        @foreach ($allowedAreas as $key)
+                            <option value="{{ $key }}" @selected($f['area'] === $key)>{{ $areaLabels[$key] ?? ucfirst($key) }}</option>
+                        @endforeach
                     </select>
                 </div>
             @endif
@@ -281,7 +281,7 @@ $areaLabels = ['standard' => 'Standard House', 'sample' => 'Sample House', 'rig'
                     <div class="text-muted small">Average time to acknowledge</div>
                 </div>
             </div>
-            <div class="co6 col-md-3">
+            <div class="col-6 col-md-3">
                 <div class="border rounded p-3">
                     <div class="fs-3 fw-bold">{{ $unserved['sentBackVisitors'] }}</div>
                     <div class="text-muted small">Sent back to Reception</div>

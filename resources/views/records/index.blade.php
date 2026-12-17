@@ -4,6 +4,7 @@
 
 @section('content')
 @php
+    $areaLabels = ['standard' => 'Standard House', 'sample' => 'Sample House', 'rig' => 'Rig'];
     $badge = fn ($s) => match ($s) {
         'Served' => 'bg-success',
         'Left unserved' => 'bg-danger',
@@ -71,9 +72,10 @@
                 <div class="col-6 col-md-2">
                     <label for="area" class="form-label small fw-semibold mb-1">Area</label>
                     <select id="area" name="area" class="form-select form-select-sm">
-                        <option value="all" @selected(request('area', 'all') === 'all')>Both</option>
-                        <option value="standard" @selected(request('area') === 'standard')>Standard House</option>
-                        <option value="sample" @selected(request('area') === 'sample')>Sample House</option>
+                        <option value="all" @selected(request('area', 'all') === 'all')>All areas</option>
+                        @foreach ($allowedAreas as $key)
+                            <option value="{{ $key }}" @selected(request('area') === $key)>{{ $areaLabels[$key] ?? ucfirst($key) }}</option>
+                        @endforeach
                     </select>
                 </div>
             @endif

@@ -166,6 +166,9 @@
             $insights[] = ['flat' => 'Walk-in gadgets', 'item' => 'Walk-in gadgets', 'url' => route('labels.gadgets.report'), 'active' => $on('labels.gadgets.report')];
         }
 
+        if ($u->can('view all areas') || $u->can('view reports') || $u->can('view visitor records')) {
+            $insights[] = ['flat' => 'On site now', 'item' => 'Who is on site', 'url' => route('onsite.index'), 'active' => $on('onsite.*')];
+        }
         if ($u->can('view guard attendance')) {
             $insights[] = ['flat' => 'Guard attendance', 'item' => 'Guard attendance', 'url' => route('guardreports.attendance'), 'active' => $on('guardreports.*')];
         }

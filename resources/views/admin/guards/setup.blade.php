@@ -6,7 +6,7 @@
 @php
     // One small editor per list. Rows are edited in place; the buttons sit in the last cell.
     $lists = [
-        'posts' => ['title' => 'Where guards are deployed', 'hint' => 'Group by area, e.g. Standard House > Entrance, 1st floor.', 'rows' => $posts],
+        'posts' => ['title' => 'Where guards are deployed', 'hint' => 'Group by area. Link a place to a kiosk checkpoint so a guard deployed there can sign in at that checkpoint.', 'rows' => $posts],
         'equipment' => ['title' => 'Weapons and tools', 'hint' => 'A firearm asks for the number and seal numbers. Other items ask for the number and a note.', 'rows' => $equipment],
         'shifts' => ['title' => 'Shifts', 'hint' => 'Day, night, weekend and so on.', 'rows' => $shifts],
     ];
@@ -41,6 +41,14 @@
                                     @if ($kind === 'posts')
                                         <input form="u-{{ $kind }}-{{ $row->id }}" type="text" name="area" value="{{ $row->area }}" maxlength="80"
                                                class="form-control form-control-sm mb-1" placeholder="Area (e.g. Standard House)">
+                                    @endif
+                                    @if ($kind === 'posts')
+                                        <select form="u-{{ $kind }}-{{ $row->id }}" name="checkpoint" class="form-select form-select-sm mt-1">
+                                            <option value="">No kiosk checkpoint</option>
+                                            @foreach (\App\Support\GuardAccess::CHECKPOINTS as $key => $label)
+                                                <option value="{{ $key }}" @selected($row->checkpoint === $key)>{{ $label }}</option>
+                                            @endforeach
+                                        </select>
                                     @endif
                                     <input form="u-{{ $kind }}-{{ $row->id }}" type="text" name="name" value="{{ $row->name }}" maxlength="80"
                                            class="form-control form-control-sm" required>
@@ -80,6 +88,14 @@
                     @csrf
                     @if ($kind === 'posts')
                         <input type="text" name="area" maxlength="80" class="form-control form-control-sm mb-2" placeholder="Area (e.g. Standard House)">
+                    @endif
+                    @if ($kind === 'posts')
+                        <select name="checkpoint" class="form-select form-select-sm mb-2">
+                            <option value="">No kiosk checkpoint</option>
+                            @foreach (\App\Support\GuardAccess::CHECKPOINTS as $key => $label)
+                                <option value="{{ $key }}">{{ $label }}</option>
+                            @endforeach
+                        </select>
                     @endif
                     <div class="input-group input-group-sm">
                         <input type="text" name="name" maxlength="80" class="form-control" placeholder="Add a new one" required>

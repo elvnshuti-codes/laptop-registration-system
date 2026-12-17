@@ -197,8 +197,19 @@
             $stations[] = ['group' => 'Rig', 'flat' => 'Rig reception', 'item' => 'Rig reception', 'url' => route('rigrec.index'), 'active' => $on('rigrec.*')];
         }
         
+        // A security guard sees only the checkpoint they are deployed at today.
+        if (\App\Support\GuardAccess::restricted($u)) {
+            $guardGroups = \App\Support\GuardAccess::menuGroups($u, \App\Support\GuardAccess::kiosk(request()));
+            $stations = array_values(array_filter($stations, fn ($s) => in_array($s['group'], $guardGroups, true)));
+        }
+
         if ($u->can('manage guard desk')) {
             $stations[] = ['group' => 'Security', 'flat' => 'Guard desk', 'item' => 'Guard desk', 'url' => route('guarddesk.index'), 'active' => $on('guarddesk.*')];
+        }
+
+        if ($u->can('approve guard access')) {
+            $pendingGuard = \App\Models\GuardAccessRequest::where('status', 'pending')->count();
+            $admin[] = ['group' => 'Security guards', 'label' => 'Guard access requests' . ($pendingGuard ? " ({$pendingGuard})" : ''), 'url' => route('guardaccess.requests'), 'active' => $on('guardaccess.requests', 'guardaccess.approve', 'guardaccess.decline')];
         }
 
         if ($isAdmin) {
@@ -209,6 +220,7 @@
             $admin[] = ['group' => 'Stickers', 'label' => 'Labels', 'url' => route('labels.index'), 'active' => $on('labels.*')];
             $admin[] = ['group' => 'Security guards', 'label' => 'Guard register', 'url' => route('admin.guards.index'), 'active' => $on('admin.guards.*') && ! $on('admin.guards.setup*')];
             $admin[] = ['group' => 'Security guards', 'label' => 'Guard setup', 'url' => route('admin.guards.setup'), 'active' => $on('admin.guards.setup*')];
+            $admin[] = ['group' => 'Security guards', 'label' => 'Kiosks', 'url' => route('admin.kiosks.index'), 'active' => $on('admin.kiosks.*')];
         }
     @endphp
 
@@ -217,6 +229,9 @@
             <span class="navbar-brand">
                 <img src="{{ asset('images/unbs-logo.png') }}" alt="UNBS">
                 <span>UNBS Visitor Management System</span>
+                @if ($kioskCp = \App\Support\GuardAccess::kiosk(request()))
+                    <span class="badge bg-warning text-dark">Kiosk: {{ \App\Support\GuardAccess::CHECKPOINTS[$kioskCp] }}</span>
+                @endif
             </span>
 
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"

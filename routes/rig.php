@@ -7,7 +7,7 @@ use App\Http\Controllers\RigReceptionController;
 use Illuminate\Support\Facades\Route;
 
 // The Rig checkpoint: one screen for the Rig Officer (Gate and Entry together).
-Route::middleware(['auth', 'force.password.change', 'permission:manage rig checkpoint'])
+Route::middleware(['auth', 'force.password.change', 'permission:manage rig checkpoint', 'guard.deployed:rig'])
     ->prefix('rig')->name('rig.')->group(function () {
         Route::get('/', [RigController::class, 'index'])->name('index');
         Route::get('/check-in', [GateController::class, 'create'])->name('create');

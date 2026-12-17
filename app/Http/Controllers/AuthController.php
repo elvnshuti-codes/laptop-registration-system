@@ -84,7 +84,7 @@ class AuthController extends Controller
      */
         /**
      * Decide where a user lands after login / password change.
-     * Officers land on their own screen; everyone else lands on the first page they are allowed to open.
+     * Officers land on their own screen; everyone else lands on the first page they are allowedto open.
      * Administrators pass every permission check, so they are handled first.
      */
         private function redirectToHome()
@@ -93,6 +93,11 @@ class AuthController extends Controller
     
             if ($user->hasRole('Administrator')) {
                 return redirect()->route('registrations.index');
+            }
+
+            // A security guard lands on the checkpoint they are deployed at today.
+            if (\App\Support\GuardAccess::restricted($user)) {
+                return redirect()->to(\App\Support\GuardAccess::landingUrl($user, \App\Support\GuardAccess::kiosk(request())));
             }
     
             // Screens that belong to a station, in the order they are checked.

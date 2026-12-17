@@ -7,6 +7,7 @@ use App\Models\GuardDutyItem;
 use App\Models\GuardEquipment;
 use App\Models\GuardPost;
 use App\Models\GuardShift;
+use App\Support\GuardAccess;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -34,7 +35,7 @@ class GuardSetupController extends Controller
     private function rules(string $kind): array
     {
         return match ($kind) {
-            'posts' => ['name' => 'required|string|max:80', 'area' => 'nullable|string|max:80'],
+            'posts' => ['name' => 'required|string|max:80', 'area' => 'nullable|string|max:80', 'checkpoint' => ['nullable', Rule::in(array_keys(GuardAccess::CHECKPOINTS))]],
             'equipment' => ['name' => 'required|string|max:80'],
             default => ['name' => 'required|string|max:80'],
         };
@@ -47,6 +48,7 @@ class GuardSetupController extends Controller
 
         if ($kind === 'posts') {
             $data['area'] = filled($data['area'] ?? null) ? trim($data['area']) : null;
+            $data['checkpoint'] = filled($data['checkpoint'] ?? null) ? $data['checkpoint'] : null;
         }
         if ($kind === 'equipment') {
             $data['is_firearm'] = $request->boolean('is_firearm');

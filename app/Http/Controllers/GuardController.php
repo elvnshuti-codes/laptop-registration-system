@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Guard;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -13,7 +14,7 @@ class GuardController extends Controller
     {
         $q = trim((string) $request->input('q'));
 
-        $guards = Guard::query()
+        $guards = Guard::query()->with('user')
             ->when($q !== '', fn ($query) => $query->where(fn ($w) => $w
                 ->where('full_name', 'like', "%{$q}%")
                 ->orWhere('guard_number', 'like', "%{$q}%")))
@@ -65,6 +66,35 @@ class GuardController extends Controller
         $guard->update(['is_active' => ! $guard->is_active]);
 
         return back()->with('success', $guard->is_active ? "{$guard->full_name} is active." : "{$guard->full_name} is switched off: the card will no longer clock in.");
+    }
+
+    // A login account for an officer who operates a kiosk. It gets the Security Guard role; which
+    // checkpoint it may open depends on where the officer is deployed today.
+    public function createLogin(Request $request, Guard $guard)
+    {
+        if ($guard->user_id) {
+            return back()->with('error', "{$guard->full_name} already has a login.");
+        }
+
+        $data = $request->validate([
+            'email' => 'required|email|unique:users,email',
+            'password' => 'required|string|min:8',
+        ], [
+            'email.unique' => 'That email already belongs to another user.',
+            'password.min' => 'The temporary password needs at least 8 characters.',
+        ]);
+
+        $user = User::create([
+            'name' => $guard->full_name,
+            'email' => $data['email'],
+            'password' => $data['password'],
+            'must_change_password' => true,
+        ]);
+        $user->assignRole('Security Guard');
+
+        $guard->forceFill(['user_id' => $user->id])->save();
+
+        return back()->with('success', "Login created for {$guard->full_name}. They must change the password at first sign-in.");
     }
 
     // A lost or copied card: a new secret code, and the old card stops working at once.

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class GuardPost extends Model
 {
-    protected $fillable = ['area', 'name', 'is_active'];
+    protected $fillable = ['area', 'name', 'checkpoint', 'is_active'];
 
     protected $casts = ['is_active' => 'boolean'];
 

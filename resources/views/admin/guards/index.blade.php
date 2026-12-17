@@ -87,6 +87,7 @@
                         <th>Guard number</th>
                         <th>Full name</th>
                         <th>Status</th>
+                        <th>Login</th>
                         <th class="text-end">Actions</th>
                     </tr>
                 </thead>
@@ -100,16 +101,27 @@
                             <td>
                                 <span class="badge {{ $guard->is_active ? 'bg-success' : 'bg-secondary' }}">{{ $guard->is_active ? 'Active' : 'Off' }}</span>
                             </td>
+                            <td class="small">
+                                @if ($guard->user)
+                                    <span class="badge bg-info text-dark">Has login</span>
+                                    <div class="text-muted">{{ $guard->user->email }}</div>
+                                @else
+                                    <span class="text-muted">No login</span>
+                                @endif
+                            </td>
                             <td class="text-end text-nowrap">
                                 <a href="{{ route('admin.guards.cards', ['ids' => [$guard->id]]) }}" target="_blank" class="btn btn-sm btn-outline-primary">Card</a>
                                 <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#edit-{{ $guard->id }}">Edit</button>
+                                @unless ($guard->user)
+                                    <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="collapse" data-bs-target="#login-{{ $guard->id }}">Create login</button>
+                                @endunless
                                 <button type="submit" form="reissue-{{ $guard->id }}" class="btn btn-sm btn-outline-warning" onclick="return confirm('Issue a new card? The old card stops working immediately.')">New card</button>
                                 <button type="submit" form="toggle-{{ $guard->id }}" class="btn btn-sm btn-outline-danger">{{ $guard->is_active ? 'Switch off' : 'Switch on' }}</button>
                             </td>
                         </tr>
                         <tr class="collapse" id="edit-{{ $guard->id }}">
                             <td></td>
-                            <td colspan="5">
+                            <td colspan="6">
                                 <div class="row g-2 py-2">
                                     <div class="col-md-1"><input form="upd-{{ $guard->id }}" type="number" name="serial_no" value="{{ $guard->serial_no }}" class="form-control form-control-sm" placeholder="S/No"></div>
                                     <div class="col-md-3"><input form="upd-{{ $guard->id }}" type="text" name="guard_number" value="{{ $guard->guard_number }}" class="form-control form-control-sm text-uppercase" required></div>
@@ -119,8 +131,20 @@
                                 </div>
                             </td>
                         </tr>
+                        @unless ($guard->user)
+                            <tr class="collapse" id="login-{{ $guard->id }}">
+                                <td></td>
+                                <td colspan="6">
+                                    <div class="row g-2 py-2">
+                                        <div class="col-md-5"><input form="mk-{{ $guard->id }}" type="email" name="email" class="form-control form-control-sm" placeholder="Login email" required></div>
+                                        <div class="col-md-4"><input form="mk-{{ $guard->id }}" type="text" name="password" minlength="8" class="form-control form-control-sm" placeholder="Temporary password (8+ characters)" required></div>
+                                        <div class="col-md-3"><button type="submit" form="mk-{{ $guard->id }}" class="btn btn-sm btn-primary">Create login</button></div>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endunless
                     @empty
-                        <tr><td colspan="6" class="text-center text-muted py-4">No officers yet. Add one above or import a list.</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted py-4">No officers yet. Add one above or import a list.</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -136,6 +160,7 @@
 @foreach ($guards as $guard)
     <form id="upd-{{ $guard->id }}" method="POST" action="{{ route('admin.guards.update', $guard) }}">@csrf @method('PUT')</form>
     <form id="toggle-{{ $guard->id }}" method="POST" action="{{ route('admin.guards.toggle', $guard) }}">@csrf</form>
+    <form id="mk-{{ $guard->id }}" method="POST" action="{{ route('admin.guards.login', $guard) }}">@csrf</form>
     <form id="reissue-{{ $guard->id }}" method="POST" action="{{ route('admin.guards.reissue', $guard) }}">@csrf</form>
 @endforeach
 @endsection

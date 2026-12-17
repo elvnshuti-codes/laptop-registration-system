@@ -48,7 +48,7 @@ Route::resource('registrations', LaptopRegistrationController::class)
     ->middleware(['auth', 'force.password.change', 'permission:view registrations']);
 
 // --- Visitor management: Gate (Checkpoint 1) ---
-Route::middleware(['auth', 'force.password.change', 'permission:manage gate visitors'])->group(function () {
+Route::middleware(['auth', 'force.password.change', 'permission:manage gate visitors', 'guard.deployed:main_gate'])->group(function () {
     Route::get('/gate', [GateController::class, 'home'])->name('gate.home');
     Route::get('/gate/create', [GateController::class, 'create'])->name('gate.create');
     Route::post('/gate', [GateController::class, 'store'])->name('gate.store');
@@ -64,7 +64,7 @@ Route::middleware(['auth', 'force.password.change', 'permission:manage gate visi
 });
 
 // --- Entry Officer (Checkpoint 2) ---
-Route::middleware(['auth', 'force.password.change', 'permission:manage visitor devices'])->group(function () {
+Route::middleware(['auth', 'force.password.change', 'permission:manage visitor devices', 'guard.deployed:standard_entry,sample_entry'])->group(function () {
     Route::get('/entry', [EntryController::class, 'index'])->name('entry.index');
     Route::get('/entry/lookup', [EntryController::class, 'lookup'])->name('entry.lookup');
     Route::get('/entry/visits/{visit}', [EntryController::class, 'show'])->name('entry.visits.show');
@@ -81,7 +81,7 @@ Route::middleware(['auth', 'force.password.change', 'permission:manage visitor d
 });
 
 // --- Staff devices at Entry (check-in) ---
-Route::middleware(['auth', 'force.password.change', 'permission:manage staff entry'])->prefix('entry/staff')->name('entry.staff.')->group(function () {
+Route::middleware(['auth', 'force.password.change', 'permission:manage staff entry', 'guard.deployed:standard_entry,sample_entry,rig'])->prefix('entry/staff')->name('entry.staff.')->group(function () {
     Route::get('/', [StaffEntryController::class, 'index'])->name('index');
     Route::get('/employees/{employee}', [StaffEntryController::class, 'show'])->name('show');
     Route::post('/employees/{employee}', [StaffEntryController::class, 'store'])->name('store');
@@ -192,20 +192,20 @@ Route::middleware(['auth', 'force.password.change', 'permission:manage staff dev
     Route::post('/import', [StaffImportController::class, 'store'])->name('import.store');
     Route::get('/import/{token}', [StaffImportController::class, 'show'])->whereUuid('token')->name('import.show');
     Route::post('/import/{token}/departments', [StaffImportController::class, 'departments'])->whereUuid('token')->name('import.departments');
-    Route::post('/import/{token}/apply', [StaffImportController::class, 'apply'])->whereUuid('token')->name('import.apply'); 
+    Route::post('/import/{token}/apply', [StaffImportController::class, 'apply'])->whereUuid('token')->name('import.apply');
 });
 
     Route::middleware(['auth', 'force.password.change'])->group(function () {
     Route::get('/gate-items', [\App\Http\Controllers\GateItemController::class, 'index'])
         ->middleware('permission:verify gate items')->name('gate.items.index');
-    Route::post('/gate-items/{visit}/approve', [\App\Http\Controllers\GateItemController::class, 'approve'])
+    Route::post('/gate-items/{visit}/approve', [\App\Http\Controllers\GateItemController::class,'approve'])
         ->middleware('permission:verify gate items')->name('gate.items.approve');
     Route::get('/gate-items/report', [\App\Http\Controllers\GateItemController::class, 'report'])
         ->middleware('permission:view gate items report')->name('gate.items.report');
 
 });
    
-Route::middleware(['auth', 'force.password.change', 'permission:manage staff entry'])->group(function () {
+Route::middleware(['auth', 'force.password.change', 'permission:manage staff entry', 'guard.deployed:standard_entry,sample_entry,rig'])->group(function () {
     Route::get('/entry/staff-checkout', [\App\Http\Controllers\StaffCheckoutController::class, 'start'])->name('entry.staff-out.start');
     Route::get('/entry/staff-checkout/slip', [\App\Http\Controllers\StaffCheckoutController::class, 'slip'])->name('entry.staff-out.slip');
     Route::get('/entry/staff-checkout/{employee}', [\App\Http\Controllers\StaffCheckoutController::class, 'show'])->name('entry.staff-out.show');
@@ -226,7 +226,7 @@ Route::middleware(['auth', 'force.password.change', 'permission:approve device r
     Route::post('/{deviceRequest}/release', [\App\Http\Controllers\StaffDeviceRequestController::class, 'release'])->name('release');
 });
 
-    Route::middleware(['auth', 'force.password.change', 'permission:manage staff entry'])->group(function () {
+    Route::middleware(['auth', 'force.password.change', 'permission:manage staff entry', 'guard.deployed:standard_entry,sample_entry,rig'])->group(function () {
     Route::post('/entry/staff-gadgets/{employee}', [StaffGadgetController::class, 'store'])->name('entry.staff-gadgets.store');
 });
 
@@ -235,4 +235,5 @@ Route::middleware(['auth', 'force.password.change', 'permission:approve device r
 });
 
 require __DIR__ . '/vip.php';
-require __DIR__ . '/rig.php';require __DIR__.'/guards.php';
+require __DIR__ . '/rig.php';
+require __DIR__ . '/guards.php';

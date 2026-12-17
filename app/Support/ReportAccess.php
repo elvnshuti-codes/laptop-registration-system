@@ -36,6 +36,7 @@ class ReportAccess
         'view gate items report' => ['Gate items accountability report', 'Who left arms and belongings, who collected them, and who verified the records.'],
         'view vip visits' => ['View VIP visits', 'See the names and movements of VIPs. Others see only a VIP count.'],
         'manage vip visitors' => ['Register and check out VIP visitors', 'Register a VIP visit and check VIPs out at any checkpoint. Names show only with "View VIP visits".'],
+        'approve guard access' => ['Approve guard access requests', 'Decide requests from security guards who need a checkpoint they are not deployed at. A person with this is never limited by deployment.'],
     ];
 
     // How a person's screen behaves.

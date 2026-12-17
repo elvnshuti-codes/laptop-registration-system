@@ -21,6 +21,12 @@ class Guard extends Model
         return $code;
     }
 
+    // The login account of this officer, if one was created.
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function duties()
     {
         return $this->hasMany(GuardDuty::class);

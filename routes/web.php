@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\LaptopRegistrationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\GateController;
@@ -41,11 +40,10 @@ Route::middleware('auth')->group(function () {
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
 });
 
-// --- Administration & laptop registrations ---
+// --- Administration  ---
 Route::resource('users', UserManagementController::class)
     ->middleware(['auth', 'force.password.change', 'permission:manage users']);
-Route::resource('registrations', LaptopRegistrationController::class)
-    ->middleware(['auth', 'force.password.change', 'permission:view registrations']);
+
 
 // --- Visitor management: Gate (Checkpoint 1) ---
 Route::middleware(['auth', 'force.password.change', 'permission:manage gate visitors', 'guard.deployed:main_gate'])->group(function () {

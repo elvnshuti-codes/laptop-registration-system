@@ -130,14 +130,12 @@
         // Staff laptops: the employee list, and the old registrations page for now.
         $staff = [];
         if ($u->can('manage staff devices')) {
-            $staff[] = ['flat' => 'Staff Laptops', 'item' => 'Employees', 'url' => route('staff.employees.index'), 'active' => $on('staff.employees.*')];
+            $staff[] = ['flat' => 'Staff Gadgets', 'item' => 'Employees', 'url' => route('staff.employees.index'), 'active' => $on('staff.employees.*')];
         }
         if ($u->can('manage staff entry')) {
             $stations[] = ['group' => 'Entry', 'flat' => 'Staff check-out', 'item' => 'Staff check-out', 'url' => route('entry.staff-out.start'), 'active' => $on('entry.staff-out.*')];
         }
-        if ($u->can('view registrations')) {
-            $staff[] = ['flat' => 'Staff Laptops', 'item' => 'Registrations', 'url' => route('registrations.index'), 'active' => $on('registrations.*')];
-        }
+        
         if ($u->can('manage staff devices')) {
             $staff[] = ['flat' => 'Issued devices', 'item' => 'Issued devices', 'url' => route('issued.index'), 'active' => $on('issued.*')];
         }
@@ -255,7 +253,7 @@
                     @endif
 
                     @if (count($staff) > 1)
-                        @include('layouts._nav-dropdown', ['label' => 'Staff Laptops', 'items' => $staff])
+                        @include('layouts._nav-dropdown', ['label' => 'Staff Gadgets', 'items' => $staff])
                     @else
                         @foreach ($staff as $item)
                             @include('layouts._nav-link', ['item' => $item])

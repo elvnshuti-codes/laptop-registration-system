@@ -92,7 +92,7 @@ class AuthController extends Controller
             $user = Auth::user();
     
             if ($user->hasRole('Administrator')) {
-                return redirect()->route('registrations.index');
+                return redirect()->route('onsite.index');
             }
 
             // A security guard lands on the checkpoint they are deployed at today.
@@ -109,7 +109,6 @@ class AuthController extends Controller
                 'view reports' => 'reports.index',
                 'view visitor records' => 'records.index',
                 'manage staff devices' => 'staff.employees.index',
-                'view registrations' => 'registrations.index',
                 'manage guard desk' => 'guarddesk.index',
             ];
     

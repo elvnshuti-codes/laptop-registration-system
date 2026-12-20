@@ -35,6 +35,19 @@
                             <input type="text" name="guard_number" maxlength="60" value="{{ old('guard_number') }}" class="form-control text-uppercase" required>
                         </div>
                         <div class="col-md-6">
+                            <label class="form-label small mb-1">Unit</label>
+                            <select name="guard_unit_id" class="form-select" required>
+                                <option value="">Choose the unit</option>
+                                @foreach ($units as $unit)
+                                    <option value="{{ $unit->id }}" @selected(old('guard_unit_id') == $unit->id)>{{ $unit->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small mb-1">Rank <span class="text-muted">(police)</span></label>
+                            <input type="text" name="rank_title" maxlength="40" value="{{ old('rank_title') }}" class="form-control text-uppercase" placeholder="PC">
+                        </div>
+                        <div class="col-md-9">
                             <label class="form-label small mb-1">Full name</label>
                             <input type="text" name="full_name" maxlength="150" value="{{ old('full_name') }}" class="form-control" required>
                         </div>
@@ -57,9 +70,15 @@
                 <form method="POST" action="{{ route('admin.guards.import') }}" enctype="multipart/form-data">
                     @csrf
                     <p class="small text-muted mb-2">
-                        A CSV file with the headings <strong>S/No, Guard Nbr, Full Names</strong>. Guards already registered are updated, never duplicated.
-                        Keep the file outside the project folder.
+                        A CSV file with the headings <strong>S/No, Guard Nbr, Rank, Full Names</strong> (Rank is only for police and may be left out).
+                        Guards already registered are updated, never duplicated. Keep the file outside the project folder.
                     </p>
+                    <select name="guard_unit_id" class="form-select mb-2" required>
+                        <option value="">Unit this list belongs to</option>
+                        @foreach ($units as $unit)
+                            <option value="{{ $unit->id }}">{{ $unit->name }}</option>
+                        @endforeach
+                    </select>
                     <input type="file" name="file" accept=".csv,text/csv" class="form-control mb-2" required>
                     <button class="btn btn-primary">Import</button>
                 </form>
@@ -72,6 +91,12 @@
     <div class="card-header bg-white d-flex justify-content-between align-items-center gap-2">
         <span class="fw-semibold">Officers ({{ $guards->total() }})</span>
         <form method="GET" class="d-flex gap-2">
+            <select name="unit" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All units</option>
+                @foreach ($units as $unit)
+                    <option value="{{ $unit->id }}" @selected($unitId == $unit->id)>{{ $unit->name }}</option>
+                @endforeach
+            </select>
             <input type="search" name="q" value="{{ $q }}" class="form-control form-control-sm" placeholder="Search name or guard number">
             <button class="btn btn-sm btn-outline-primary">Search</button>
         </form>
@@ -86,6 +111,7 @@
                         <th>S/No</th>
                         <th>Guard number</th>
                         <th>Full name</th>
+                        <th>Unit</th>
                         <th>Status</th>
                         <th>Login</th>
                         <th class="text-end">Actions</th>
@@ -95,9 +121,15 @@
                     @forelse ($guards as $guard)
                         <tr class="{{ $guard->is_active ? '' : 'table-secondary' }}">
                             <td><input type="checkbox" class="form-check-input pick" name="ids[]" value="{{ $guard->id }}"></td>
-                            <td>{{ $guard->serial_no }}</td>
+                            <td>{{ $guard->serial_label }}</td>
                             <td class="font-monospace">{{ $guard->guard_number }}</td>
-                            <td>{{ $guard->full_name }}</td>
+                            <td>{{ $guard->display_name }}</td>
+                            <td>
+                                @if ($guard->unit)
+                                    <span class="badge {{ $guard->unit->is_police ? 'bg-primary' : 'bg-dark' }}">{{ $guard->unit->label ?: $guard->unit->name }}</span>
+                                    @if ($guard->unit->label)<div class="small text-muted">{{ $guard->unit->name }}</div>@endif
+                                @endif
+                            </td>
                             <td>
                                 <span class="badge {{ $guard->is_active ? 'bg-success' : 'bg-secondary' }}">{{ $guard->is_active ? 'Active' : 'Off' }}</span>
                             </td>
@@ -121,12 +153,20 @@
                         </tr>
                         <tr class="collapse" id="edit-{{ $guard->id }}">
                             <td></td>
-                            <td colspan="6">
+                            <td colspan="7">
                                 <div class="row g-2 py-2">
                                     <div class="col-md-1"><input form="upd-{{ $guard->id }}" type="number" name="serial_no" value="{{ $guard->serial_no }}" class="form-control form-control-sm" placeholder="S/No"></div>
-                                    <div class="col-md-3"><input form="upd-{{ $guard->id }}" type="text" name="guard_number" value="{{ $guard->guard_number }}" class="form-control form-control-sm text-uppercase" required></div>
-                                    <div class="col-md-4"><input form="upd-{{ $guard->id }}" type="text" name="full_name" value="{{ $guard->full_name }}" class="form-control form-control-sm" required></div>
-                                    <div class="col-md-3"><input form="upd-{{ $guard->id }}" type="text" name="phone" value="{{ $guard->phone }}" class="form-control form-control-sm" placeholder="Phone"></div>
+                                    <div class="col-md-2"><input form="upd-{{ $guard->id }}" type="text" name="guard_number" value="{{ $guard->guard_number }}" class="form-control form-control-sm text-uppercase" required></div>
+                                    <div class="col-md-3">
+                                        <select form="upd-{{ $guard->id }}" name="guard_unit_id" class="form-select form-select-sm" required>
+                                            @foreach ($units as $unit)
+                                                <option value="{{ $unit->id }}" @selected($guard->guard_unit_id == $unit->id)>{{ $unit->name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="col-md-1"><input form="upd-{{ $guard->id }}" type="text" name="rank_title" value="{{ $guard->rank_title }}" class="form-control form-control-sm text-uppercase" placeholder="Rank"></div>
+                                    <div class="col-md-3"><input form="upd-{{ $guard->id }}" type="text" name="full_name" value="{{ $guard->full_name }}" class="form-control form-control-sm" required></div>
+                                    <div class="col-md-1"><input form="upd-{{ $guard->id }}" type="text" name="phone" value="{{ $guard->phone }}" class="form-control form-control-sm" placeholder="Phone"></div>
                                     <div class="col-md-1"><button type="submit" form="upd-{{ $guard->id }}" class="btn btn-sm btn-primary">Save</button></div>
                                 </div>
                             </td>
@@ -134,7 +174,7 @@
                         @unless ($guard->user)
                             <tr class="collapse" id="login-{{ $guard->id }}">
                                 <td></td>
-                                <td colspan="6">
+                                <td colspan="7">
                                     <div class="row g-2 py-2">
                                         <div class="col-md-5"><input form="mk-{{ $guard->id }}" type="email" name="email" class="form-control form-control-sm" placeholder="Login email" required></div>
                                         <div class="col-md-4"><input form="mk-{{ $guard->id }}" type="text" name="password" minlength="8" class="form-control form-control-sm" placeholder="Temporary password (8+ characters)" required></div>
@@ -144,7 +184,7 @@
                             </tr>
                         @endunless
                     @empty
-                        <tr><td colspan="7" class="text-center text-muted py-4">No officers yet. Add one above or import a list.</td></tr>
+                        <tr><td colspan="8" class="text-center text-muted py-4">No officers yet. Add one above or import a list.</td></tr>
                     @endforelse
                 </tbody>
             </table>

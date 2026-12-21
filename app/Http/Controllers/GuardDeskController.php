@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Guard;
 use App\Models\GuardDuty;
 use App\Models\GuardDutyItem;
@@ -251,6 +252,10 @@ class GuardDeskController extends Controller
         $duty->load('officer.unit', 'post', 'shift', 'items.equipment');
         $this->requireUnit($duty->officer);
 
+        if ((int) $request->session()->get('guard_desk.ticket_for') !== $duty->id) {
+            AuditLog::record('ticket_reprinted', "Reprinted the duty ticket of {$duty->officer->display_name} ({$duty->officer->guard_number}) for {$duty->duty_date->format('d M Y')}.");
+        }
+
         return view('guard-desk.ticket', compact('duty'));
     }
 
@@ -288,6 +293,7 @@ class GuardDeskController extends Controller
         if (! hash_equals($duty->checkout_code, $typed)) {
             RateLimiter::hit($key, 600);
             Log::warning('Guard desk: wrong clock-out code', ['duty' => $duty->id, 'by' => $request->user()->id]);
+            AuditLog::record('guard_wrong_code', "Wrong clock-out code for {$duty->officer->display_name} ({$duty->officer->guard_number})" . ($isAdmin ? ' by an administrator.' : '.'));
 
             throw ValidationException::withMessages(['code' => 'That code is not right. Use the code on the ticket or in the SMS.']);
         }

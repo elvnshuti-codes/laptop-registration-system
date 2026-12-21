@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Guard;
 use App\Models\GuardUnit;
 use App\Models\User;
@@ -76,6 +77,7 @@ class GuardController extends Controller
     public function toggle(Guard $guard)
     {
         $guard->update(['is_active' => ! $guard->is_active]);
+        AuditLog::record('guard_switched', "Officer {$guard->display_name} ({$guard->guard_number}) was switched " . ($guard->is_active ? 'on.' : 'off.'));
 
         return back()->with('success', $guard->is_active ? "{$guard->full_name} is active." : "{$guard->full_name} is switched off: the card will no longer clock in.");
     }
@@ -105,6 +107,7 @@ class GuardController extends Controller
         $user->assignRole('Security Guard');
 
         $guard->forceFill(['user_id' => $user->id])->save();
+        AuditLog::record('guard_login_created', "Created a login ({$user->email}) for officer {$guard->display_name} ({$guard->guard_number}).");
 
         return back()->with('success', "Login created for {$guard->full_name}. They must change the password at first sign-in.");
     }
@@ -113,6 +116,7 @@ class GuardController extends Controller
     public function reissue(Guard $guard)
     {
         $guard->forceFill(['card_code' => Guard::newCardCode()])->save();
+        AuditLog::record('guard_card_reissued', "Issued a new card for officer {$guard->display_name} ({$guard->guard_number}). The old card stopped working.");
 
         return redirect()->route('admin.guards.cards', ['ids' => [$guard->id]])
             ->with('success', "New card issued for {$guard->full_name}. The old card no longer works: print this one and destroy the old one.");

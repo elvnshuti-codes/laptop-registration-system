@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\GuardUnit;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -68,6 +69,9 @@ class GuardUnitController extends Controller
         $ids = array_values(array_intersect(array_map('intval', (array) $request->input('users', [])), $allowed));
 
         $unit->users()->sync($ids);
+
+        $names = User::whereIn('id', $ids)->orderBy('name')->pluck('name')->implode(', ');
+        AuditLog::record('unit_handlers_changed', "Unit {$unit->name} is now handled by: " . ($names ?: 'nobody in particular (all desk users)') . '.');
 
         return back()->with('success', $ids ? 'Saved. Those people now see only their own units.' : 'Saved. Nobody is limited to this unit.');
     }

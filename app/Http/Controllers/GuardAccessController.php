@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\GuardAccessRequest;
 use App\Support\GuardAccess;
 use App\Support\GuardUnitScope;
@@ -115,6 +116,8 @@ class GuardAccessController extends Controller
         }
 
         $accessRequest->update(['status' => $status, 'decided_by' => $request->user()->id, 'decided_at' => now()]);
+        AuditLog::record('access_decided', ucfirst($status) . ' access to ' . (GuardAccess::CHECKPOINTS[$accessRequest->checkpoint] ?? $accessRequest->checkpoint)
+            . ' for ' . ($accessRequest->duty?->officer?->display_name ?? 'an officer') . '.');
 
         return back()->with('success', $status === 'approved'
             ? 'Approved. It lasts until the officer clocks out.'

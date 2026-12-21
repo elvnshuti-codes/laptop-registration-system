@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use App\Models\AuditLog;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 class UserManagementController extends Controller
@@ -77,7 +78,9 @@ class UserManagementController extends Controller
         ]);
     
         $user->syncRoles($roles);
-    
+
+        AuditLog::record('user_created', "Created the user {$user->name} ({$user->email}) with roles: " . implode(', ', $roles) . '.');
+
         return redirect()->route('users.index')->with('success', 'User created successfully.');
 
     }
@@ -116,6 +119,7 @@ class UserManagementController extends Controller
         ] + $this->roleRules($request), self::ROLE_MESSAGES);
 
         $roles = array_values(array_unique($validated['roles']));
+        $rolesBefore = $user->getRoleNames()->all();
 
         // Nobody can lock themselves out by removing their own Administrator role.
         if ($user->id === auth()->id() && $user->hasRole('Administrator') && ! in_array('Administrator', $roles, true)) {
@@ -138,7 +142,16 @@ class UserManagementController extends Controller
     
     
         $user->syncRoles($roles);
-    
+
+        $note = "Updated {$user->name} ({$user->email}).";
+        if (array_diff($rolesBefore, $roles) || array_diff($roles, $rolesBefore)) {
+            $note .= ' Roles: ' . (implode(', ', $rolesBefore) ?: 'none') . ' to ' . implode(', ', $roles) . '.';
+        }
+        if (! empty($validated['password'])) {
+            $note .= ' Password reset.';
+        }
+        AuditLog::record('user_updated', $note);
+
         return redirect()->route('users.index')->with('success', 'User updated successfully.');
     
     }
@@ -152,6 +165,7 @@ class UserManagementController extends Controller
 
     abort_if($user->id === auth()->id(), 403, 'You cannot delete your own account.');
 
+    AuditLog::record('user_deleted', "Deleted the user {$user->name} ({$user->email}).");
     $user->delete();
 
     return redirect()->route('users.index')->with('success', 'User deleted.');

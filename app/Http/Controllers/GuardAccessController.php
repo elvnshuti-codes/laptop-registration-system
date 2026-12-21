@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\GuardAccessRequest;
 use App\Support\GuardAccess;
+use App\Support\GuardUnitScope;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -80,13 +81,15 @@ class GuardAccessController extends Controller
     }
 
     // For people the administrator allowed to decide.
-    public function requests()
+    public function requests(Request $request)
     {
         $with = ['user', 'duty.officer', 'duty.post', 'decidedBy'];
+        $ids = GuardUnitScope::ids($request->user());
+        $mine = fn ($q) => $ids === null ? $q : $q->whereHas('duty.officer', fn ($g) => $g->whereIn('guard_unit_id', $ids));
 
         return view('guard-access.requests', [
-            'pending' => GuardAccessRequest::with($with)->where('status', 'pending')->oldest()->get(),
-            'recent' => GuardAccessRequest::with($with)->where('status', '!=', 'pending')->latest('decided_at')->limit(30)->get(),
+            'pending' => $mine(GuardAccessRequest::with($with)->where('status', 'pending'))->oldest()->get(),
+            'recent' => $mine(GuardAccessRequest::with($with)->where('status', '!=', 'pending'))->latest('decided_at')->limit(30)->get(),
         ]);
     }
 
@@ -104,6 +107,11 @@ class GuardAccessController extends Controller
     {
         if ($accessRequest->status !== 'pending') {
             return back()->with('error', 'That request was already decided.');
+        }
+
+        $accessRequest->loadMissing('duty.officer');
+        if ($accessRequest->duty?->officer && ! GuardUnitScope::allows($request->user(), $accessRequest->duty->officer)) {
+            return back()->with('error', 'That request belongs to a unit you do not handle.');
         }
 
         $accessRequest->update(['status' => $status, 'decided_by' => $request->user()->id, 'decided_at' => now()]);

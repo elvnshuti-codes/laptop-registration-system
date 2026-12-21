@@ -14,4 +14,10 @@ class GuardUnit extends Model
     {
         return $this->hasMany(Guard::class);
     }
+
+    // The guard-desk users who handle this unit.
+    public function users()
+    {
+        return $this->belongsToMany(User::class, 'guard_unit_user', 'guard_unit_id', 'user_id');
+    }
 }

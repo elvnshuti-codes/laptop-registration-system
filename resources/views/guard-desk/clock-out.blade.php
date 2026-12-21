@@ -10,8 +10,8 @@
         <div class="card-body d-flex justify-content-between align-items-center">
             <div>
                 <div class="text-muted small">Clocking out</div>
-                <h3 class="mb-0">{{ $duty->officer->full_name }}</h3>
-                <div class="font-monospace text-muted">{{ $duty->officer->guard_number }}</div>
+                <h3 class="mb-0">{{ $duty->officer->display_name }}</h3>
+                <div class="font-monospace text-muted">{{ $duty->officer->guard_number }}@if ($duty->officer->unit) &middot; {{ $duty->officer->unit->name }}@endif</div>
             </div>
             <div class="text-end">
                 <div>{{ $duty->post->label() }} &middot; {{ $duty->shift->name }} shift</div>

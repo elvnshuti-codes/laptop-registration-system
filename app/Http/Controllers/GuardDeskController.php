@@ -8,6 +8,7 @@ use App\Models\GuardDutyItem;
 use App\Models\GuardEquipment;
 use App\Models\GuardPost;
 use App\Models\GuardShift;
+use App\Support\GuardUnitScope;
 use App\Support\Sms;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -24,16 +25,22 @@ class GuardDeskController extends Controller
     // A scan opens the clock-in or clock-out page for this long.
     private const SCAN_MINUTES = 15;
 
-    public function index()
+    public function index(Request $request)
     {
-        $onDuty = GuardDuty::with(['officer', 'post', 'shift', 'items.equipment'])
-            ->whereNotNull('open_guard_id')->orderBy('checked_in_at')->get();
+        $user = $request->user();
 
-        $finished = GuardDuty::with(['officer', 'post', 'shift', 'items.equipment'])
+        $onDuty = GuardDuty::with(['officer.unit', 'post', 'shift', 'items.equipment'])
+            ->whereNotNull('open_guard_id')->orderBy('checked_in_at');
+        $onDuty = GuardUnitScope::limitDuties($onDuty, $user)->get();
+
+        $finished = GuardDuty::with(['officer.unit', 'post', 'shift', 'items.equipment'])
             ->whereNull('open_guard_id')->whereDate('checked_out_at', today())
-            ->orderByDesc('checked_out_at')->get();
+            ->orderByDesc('checked_out_at');
+        $finished = GuardUnitScope::limitDuties($finished, $user)->get();
 
-        return view('guard-desk.index', compact('onDuty', 'finished'));
+        $scopeNames = GuardUnitScope::names($user);
+
+        return view('guard-desk.index', compact('onDuty', 'finished', 'scopeNames'));
     }
 
     // The card was scanned: new duty if the officer is off duty, clock-out if on duty.
@@ -52,6 +59,10 @@ class GuardDeskController extends Controller
 
         if (! $guard->is_active) {
             return redirect()->route('guarddesk.index')->with('error', "{$guard->full_name}'s card is switched off. See an administrator.");
+        }
+
+        if (! GuardUnitScope::allows($request->user(), $guard)) {
+            return redirect()->route('guarddesk.index')->with('error', "{$guard->display_name} belongs to " . ($guard->unit?->name ?? 'another unit') . '. This desk handles ' . GuardUnitScope::names($request->user()) . '.');
         }
 
         $request->session()->put("guard_desk.scan.{$guard->id}", now()->timestamp);
@@ -217,7 +228,7 @@ class GuardDeskController extends Controller
         }
 
         $duty->load('post', 'shift');
-        Sms::send($phone, 'UNBS Security: ' . $guard->full_name . ' clocked in ' . now()->format('d M H:i')
+        Sms::send($phone, 'UNBS Security: ' . $guard->display_name . ' clocked in ' . now()->format('d M H:i')
             . ' at ' . $duty->post->label() . ' (' . $duty->shift->name . ' shift). Your clock-out code is '
             . $duty->checkout_code . '. Keep it private.');
 
@@ -237,14 +248,15 @@ class GuardDeskController extends Controller
             return redirect()->route('guarddesk.index')->with('error', 'The ticket can only be reprinted by an administrator.');
         }
 
-        $duty->load('officer', 'post', 'shift', 'items.equipment');
+        $duty->load('officer.unit', 'post', 'shift', 'items.equipment');
+        $this->requireUnit($duty->officer);
 
         return view('guard-desk.ticket', compact('duty'));
     }
 
     public function out(GuardDuty $duty)
     {
-        $duty->load('officer', 'post', 'shift', 'items.equipment');
+        $duty->load('officer.unit', 'post', 'shift', 'items.equipment');
         $this->requireScan($duty->officer);
 
         if (! $duty->isOpen()) {
@@ -329,14 +341,27 @@ class GuardDeskController extends Controller
             return redirect()->route('guarddesk.index');
         }
 
-        $duty->load('officer', 'post', 'shift', 'items.equipment');
+        $duty->load('officer.unit', 'post', 'shift', 'items.equipment');
+        $this->requireUnit($duty->officer);
 
         return view('guard-desk.done', compact('duty'));
+    }
+
+    // A desk limited to some units cannot open another unit's officers, even by typing the address.
+    private function requireUnit(Guard $guard): void
+    {
+        if (! GuardUnitScope::allows(request()->user(), $guard)) {
+            throw new HttpResponseException(
+                redirect()->route('guarddesk.index')->with('error', 'That officer belongs to a unit this desk does not handle.')
+            );
+        }
     }
 
     // Opening the clock-in or clock-out page needs a recent card scan.
     private function requireScan(Guard $guard): void
     {
+        $this->requireUnit($guard);
+
         $at = session("guard_desk.scan.{$guard->id}");
 
         if (! $at || now()->timestamp - $at > self::SCAN_MINUTES * 60) {

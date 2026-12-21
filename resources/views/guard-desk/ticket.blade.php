@@ -11,17 +11,19 @@
     .ticket .small-label { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .5px; color: #6c757d; }
     .ticket .code { font-size: 44pt; font-weight: 800; letter-spacing: 6px; text-align: center; font-family: monospace; border: 2px solid #000; border-radius: 3mm; padding: 1mm 0; margin: 3mm 0; }
     .ticket .row-line { display: flex; justify-content: space-between; gap: 3mm; }
+    .ticket .police-band { background: #1d3a8a; color: #fff; text-align: center; font-weight: 800; letter-spacing: 4px; padding: 1mm 0; margin: -5mm -5mm 3mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     @media print {
         nav, .navbar, .no-print, .alert { display: none !important; }
         body { background: #fff !important; }
         main.container { max-width: none; padding: 0; }
         .ticket { border: 0; width: 72mm; padding: 0; }
+        .ticket .police-band { margin: 0 0 2mm; }
     }
 </style>
 
 <div class="no-print text-center mb-3">
     <div class="alert alert-success d-inline-block mb-2">
-        {{ $duty->officer->full_name }} is clocked in. Print the ticket and hand it to the officer.
+        {{ $duty->officer->display_name }} is clocked in. Print the ticket and hand it to the officer.
     </div>
     <div class="text-muted small mb-2">The same code was sent by SMS to {{ $duty->phone }} (written to the log until the SMS service is connected).</div>
     <div class="d-flex justify-content-center gap-2">
@@ -31,16 +33,19 @@
 </div>
 
 <div class="ticket">
+    @if ($duty->officer->isPolice())
+        <div class="police-band">{{ $duty->officer->unit->label ?: 'POLICE' }}</div>
+    @endif
     <div class="head">
         <img src="{{ asset('images/unbs-logo.png') }}" alt="UNBS">
         <div>
             <div class="org">UNBS</div>
-            <div class="small-label">Security officer check-in</div>
+            <div class="small-label">{{ $duty->officer->isPolice() ? 'Police officer check-in' : 'Security officer check-in' }}</div>
         </div>
     </div>
 
-    <div class="fw-bold fs-6">{{ $duty->officer->full_name }}</div>
-    <div class="font-monospace">{{ $duty->officer->guard_number }}</div>
+    <div class="fw-bold fs-6">{{ $duty->officer->display_name }}</div>
+    <div class="font-monospace">{{ $duty->officer->guard_number }}@if ($duty->officer->unit) &middot; {{ $duty->officer->unit->name }}@endif</div>
 
     <div class="row-line mt-2">
         <div><div class="small-label">Deployed</div>{{ $duty->post->label() }}</div>

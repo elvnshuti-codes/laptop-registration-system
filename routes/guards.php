@@ -5,6 +5,7 @@ use App\Http\Controllers\GuardAttendanceController;
 use App\Http\Controllers\GuardController;
 use App\Http\Controllers\GuardDeskController;
 use App\Http\Controllers\GuardSetupController;
+use App\Http\Controllers\GuardUnitController;
 use App\Http\Controllers\KioskController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,12 @@ Route::middleware(['auth', 'force.password.change', 'permission:manage guard set
         Route::post('/{guard}/toggle', [GuardController::class, 'toggle'])->whereNumber('guard')->name('toggle');
         Route::post('/{guard}/login', [GuardController::class, 'createLogin'])->whereNumber('guard')->name('login');
         Route::post('/{guard}/reissue', [GuardController::class, 'reissue'])->whereNumber('guard')->name('reissue');
+
+        Route::get('/units', [GuardUnitController::class, 'index'])->name('units');
+        Route::post('/units', [GuardUnitController::class, 'store'])->name('units.store');
+        Route::put('/units/{unit}', [GuardUnitController::class, 'update'])->whereNumber('unit')->name('units.update');
+        Route::post('/units/{unit}/toggle', [GuardUnitController::class, 'toggle'])->whereNumber('unit')->name('units.toggle');
+        Route::post('/units/{unit}/handlers', [GuardUnitController::class, 'handlers'])->whereNumber('unit')->name('units.handlers');
 
         Route::get('/setup', [GuardSetupController::class, 'index'])->name('setup');
         Route::post('/setup/{kind}', [GuardSetupController::class, 'store'])->name('setup.store');

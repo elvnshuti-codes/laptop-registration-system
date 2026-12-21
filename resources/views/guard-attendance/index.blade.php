@@ -36,6 +36,15 @@
                 </select>
             </div>
             <div class="col-md-2">
+                <label class="form-label small mb-1">Unit</label>
+                <select name="unit_id" class="form-select">
+                    <option value="">All units</option>
+                    @foreach ($units as $u)
+                        <option value="{{ $u->id }}" @selected($f['unit_id'] == $u->id)>{{ $u->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2">
                 <label class="form-label small mb-1">Shift</label>
                 <select name="shift_id" class="form-select">
                     <option value="">All shifts</option>
@@ -97,7 +106,7 @@
                         <td class="text-nowrap">{{ $r['date']->format('D d M Y') }}</td>
                         <td>
                             <div class="fw-semibold">{{ $r['name'] }}</div>
-                            <div class="small font-monospace text-muted">{{ $r['number'] }}</div>
+                            <div class="small font-monospace text-muted">{{ $r['number'] }}@if ($r['unit']) &middot; {{ $r['unit'] }}@endif</div>
                         </td>
                         <td>{{ $r['shift'] }}</td>
                         <td>{{ $r['post'] }}</td>

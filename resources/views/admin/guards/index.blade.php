@@ -9,6 +9,7 @@
         <div class="text-muted">Security officers and their cards</div>
     </div>
     <div class="d-flex gap-2">
+        <a href="{{ route('admin.guards.units') }}" class="btn btn-outline-primary">Units</a>
         <a href="{{ route('admin.guards.setup') }}" class="btn btn-outline-primary">Guard setup</a>
         <a href="{{ route('admin.guards.cards') }}" class="btn btn-primary" target="_blank">Print all cards</a>
     </div>

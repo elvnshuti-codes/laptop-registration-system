@@ -6,6 +6,9 @@
 <div class="mb-3">
     <h3 class="mb-0">Guard desk</h3>
     <div class="text-muted">Scan an officer's card to clock in or clock out</div>
+    @if ($scopeNames)
+        <div class="mt-1"><span class="badge bg-primary">This desk handles: {{ $scopeNames }}</span></div>
+    @endif
 </div>
 
 <div class="row g-3">
@@ -49,8 +52,8 @@
                         @forelse ($onDuty as $duty)
                             <tr>
                                 <td>
-                                    <div class="fw-semibold">{{ $duty->officer->full_name }}</div>
-                                    <div class="small text-muted font-monospace">{{ $duty->officer->guard_number }}</div>
+                                    <div class="fw-semibold">{{ $duty->officer->display_name }}</div>
+                                    <div class="small text-muted font-monospace">{{ $duty->officer->guard_number }}@if ($duty->officer->unit) &middot; {{ $duty->officer->unit->label ?: $duty->officer->unit->name }}@endif</div>
                                 </td>
                                 <td>
                                     {{ $duty->post->label() }}
@@ -109,8 +112,8 @@
                     @php $missing = $duty->items->filter(fn ($item) => $item->returned_at === null); @endphp
                     <tr>
                         <td>
-                            <div class="fw-semibold">{{ $duty->officer->full_name }}</div>
-                            <div class="small text-muted font-monospace">{{ $duty->officer->guard_number }}</div>
+                            <div class="fw-semibold">{{ $duty->officer->display_name }}</div>
+                            <div class="small text-muted font-monospace">{{ $duty->officer->guard_number }}@if ($duty->officer->unit) &middot; {{ $duty->officer->unit->label ?: $duty->officer->unit->name }}@endif</div>
                         </td>
                         <td>
                             {{ $duty->post->label() }}

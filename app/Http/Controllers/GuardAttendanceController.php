@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Guard;
 use App\Models\GuardDuty;
 use App\Models\GuardShift;
+use App\Models\GuardUnit;
+use App\Support\GuardUnitScope;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -14,27 +16,28 @@ class GuardAttendanceController extends Controller
     public function index(Request $request)
     {
         $f = $this->filters($request);
-        [$rows, $summary] = $this->build($f);
+        [$rows, $summary] = $this->build($f, $request->user());
 
-        $guards = Guard::orderBy('full_name')->get(['id', 'full_name', 'guard_number']);
+        $guards = GuardUnitScope::limitGuards(Guard::orderBy('full_name'), $request->user())->get(['id', 'full_name', 'guard_number']);
         $shifts = GuardShift::orderBy('id')->get();
+        $units = GuardUnitScope::limitGuards(GuardUnit::orderBy('name'), $request->user(), 'id')->get();
 
-        return view('guard-attendance.index', compact('f', 'rows', 'summary', 'guards', 'shifts'));
+        return view('guard-attendance.index', compact('f', 'rows', 'summary', 'guards', 'shifts', 'units'));
     }
 
     public function csv(Request $request)
     {
         $f = $this->filters($request);
-        [$rows] = $this->build($f);
+        [$rows] = $this->build($f, $request->user());
 
         $safe = fn ($v) => preg_match('/^[=+\-@]/', (string) $v) ? "'" . $v : $v;
 
         return response()->streamDownload(function () use ($rows, $safe) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Date', 'Guard number', 'Officer', 'Shift', 'Deployed', 'Clock in', 'Clock out', 'Time worked', 'Status', 'Not handed back']);
+            fputcsv($out, ['Date', 'Guard number', 'Officer', 'Unit', 'Shift', 'Deployed', 'Clock in', 'Clock out', 'Time worked', 'Status', 'Not handed back']);
             foreach ($rows as $r) {
                 fputcsv($out, [
-                    $r['date']->format('Y-m-d'), $safe($r['number']), $safe($r['name']), $r['shift'], $r['post'],
+                    $r['date']->format('Y-m-d'), $safe($r['number']), $safe($r['name']), $r['unit'], $r['shift'], $r['post'],
                     $r['in']?->format('H:i'), $r['out']?->format('H:i'),
                     $r['minutes'] !== null ? GuardDuty::hoursLabel($r['minutes']) : '',
                     $r['status'], $safe($r['missing']),
@@ -51,6 +54,7 @@ class GuardAttendanceController extends Controller
             'to' => 'nullable|date|after_or_equal:from',
             'guard_id' => 'nullable|integer',
             'shift_id' => 'nullable|integer',
+            'unit_id' => 'nullable|integer',
         ], ['to.after_or_equal' => 'The "to" date cannot be before the "from" date.']);
 
         return [
@@ -58,18 +62,21 @@ class GuardAttendanceController extends Controller
             'to' => $request->filled('to') ? Carbon::parse($request->input('to'))->toDateString() : today()->toDateString(),
             'guard_id' => $request->input('guard_id'),
             'shift_id' => $request->input('shift_id'),
+            'unit_id' => $request->input('unit_id'),
         ];
     }
 
     // The rows of the report, and a per-officer summary.
-    private function build(array $f): array
+    private function build(array $f, $user): array
     {
-        $duties = GuardDuty::with(['officer', 'post', 'shift', 'items.equipment'])
+        $query = GuardDuty::with(['officer.unit', 'post', 'shift', 'items.equipment'])
             ->whereBetween('duty_date', [$f['from'], $f['to']])
             ->when($f['guard_id'], fn ($q) => $q->where('guard_id', $f['guard_id']))
             ->when($f['shift_id'], fn ($q) => $q->where('guard_shift_id', $f['shift_id']))
+            ->when($f['unit_id'], fn ($q) => $q->whereHas('officer', fn ($g) => $g->where('guard_unit_id', $f['unit_id'])))
             ->orderByDesc('duty_date')->orderBy('checked_in_at')
-            ->limit(5000)->get();
+            ->limit(5000);
+        $duties = GuardUnitScope::limitDuties($query, $user)->get();
 
         $rows = $duties->map(function (GuardDuty $d) {
             $missing = $d->items->filter(fn ($i) => $i->returned_at === null && $d->checked_out_at !== null)
@@ -78,7 +85,8 @@ class GuardAttendanceController extends Controller
             return [
                 'date' => $d->duty_date,
                 'number' => $d->officer->guard_number,
-                'name' => $d->officer->full_name,
+                'name' => $d->officer->display_name,
+                'unit' => $d->officer->unit?->name ?? '',
                 'shift' => $d->shift->name,
                 'post' => $d->post->label(),
                 'in' => $d->checked_in_at,
@@ -93,14 +101,16 @@ class GuardAttendanceController extends Controller
         // Looking at a single day: officers with no duty that day are shown as Absent.
         if ($f['from'] === $f['to'] && ! $f['shift_id']) {
             $presentIds = $duties->pluck('guard_id')->unique()->all();
-            $absent = Guard::where('is_active', true)
+            $absentQuery = Guard::with('unit')->where('is_active', true)
                 ->when($f['guard_id'], fn ($q) => $q->where('id', $f['guard_id']))
+                ->when($f['unit_id'], fn ($q) => $q->where('guard_unit_id', $f['unit_id']))
                 ->whereNotIn('id', $presentIds)
-                ->orderBy('serial_no')->orderBy('full_name')->get();
+                ->orderBy('serial_no')->orderBy('full_name');
+            $absent = GuardUnitScope::limitGuards($absentQuery, $user)->get();
 
             foreach ($absent as $g) {
                 $rows->push([
-                    'date' => Carbon::parse($f['from']), 'number' => $g->guard_number, 'name' => $g->full_name,
+                    'date' => Carbon::parse($f['from']), 'number' => $g->guard_number, 'name' => $g->display_name, 'unit' => $g->unit?->name ?? '',
                     'shift' => '', 'post' => '', 'in' => null, 'out' => null, 'minutes' => null,
                     'status' => 'Absent', 'missing' => '', 'guard_id' => $g->id,
                 ]);

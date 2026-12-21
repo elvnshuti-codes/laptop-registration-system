@@ -11,7 +11,7 @@
     <div class="card shadow-sm border-0 text-center">
         <div class="card-body py-5">
             <div class="display-6 fw-bold text-success mb-2">Shift ended</div>
-            <h3 class="mb-1">Thank you, {{ $duty->officer->full_name }}.</h3>
+            <h3 class="mb-1">Thank you, {{ $duty->officer->display_name }}.</h3>
             <p class="fs-5 text-muted mb-3">Your shift is over. Travel safely and see you next time.</p>
 
             <div class="text-muted">

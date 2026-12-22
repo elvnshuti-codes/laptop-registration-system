@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\User;
 use App\Support\ReportAccess;
 use Illuminate\Http\Request;
@@ -61,12 +62,40 @@ class ReportAccessController extends Controller
             ]);
         }
 
+        // What the person had on this screen before, to record what changed.
+        $managed = ReportAccess::all();
+        $before = $user->getDirectPermissions()->pluck('name')
+            ->filter(fn ($name) => in_array($name, $managed, true))->values();
+
         // Replace only the permissions managed on this screen; keep any other permission the person has.
         $others = $user->getDirectPermissions()->pluck('name')
-            ->reject(fn ($name) => in_array($name, ReportAccess::all(), true));
+            ->reject(fn ($name) => in_array($name, $managed, true));
 
         $user->syncPermissions($others->merge($chosen)->unique()->values()->all());
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $added = $chosen->diff($before)->values();
+        $removed = $before->diff($chosen)->values();
+
+        if ($added->isNotEmpty() || $removed->isNotEmpty()) {
+            $labels = collect(ReportAccess::REPORTS + ReportAccess::AREAS + ReportAccess::STAFF + ReportAccess::GATE + ReportAccess::SCREENS)
+                ->map(fn ($item) => $item[0]);
+            $name = fn ($permission) => $labels->get($permission, $permission);
+
+            $note = "Changed the access of {$user->name} ({$user->email}).";
+            if ($added->isNotEmpty()) {
+                $note .= ' Added: ' . $added->map($name)->implode(', ') . '.';
+            }
+            if ($removed->isNotEmpty()) {
+                $note .= ' Removed: ' . $removed->map($name)->implode(', ') . '.';
+            }
+
+            AuditLog::record('permissions_changed', $note, [
+                'user_id' => $user->id,
+                'added' => $added->all(),
+                'removed' => $removed->all(),
+            ]);
+        }
 
         return redirect()
             ->route('admin.report-access.index')

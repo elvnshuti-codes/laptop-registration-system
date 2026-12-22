@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Support\Checkpoint;
 use App\Models\StaffEntry;
@@ -9,6 +10,7 @@ use App\Models\StaffEntryDevice;
 use App\Models\StaffIssueCheckout;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 
 // Check-out of staff devices at Entry. A device must leave from the checkpoint where it came in.
 class StaffCheckoutController extends Controller
@@ -33,6 +35,12 @@ class StaffCheckoutController extends Controller
     {
         $ticket = strtoupper(trim((string) $request->query('ticket')));
         $q = trim((string) $request->query('q'));
+
+        // The check-out code typed on its own names the entry: straight on to scanning the devices.
+        $typed = strtoupper(preg_replace('/\s+/', '', (string) $request->query('code')));
+        if ($typed !== '') {
+            return $this->openByCode($request, $typed);
+        }
 
         if ($ticket !== '') {
             $entry = StaffEntry::where('token', $ticket)->first();
@@ -71,6 +79,15 @@ class StaffCheckoutController extends Controller
         $onEntry = ($entry && ! $wrongPlace) ? $entry->devices->whereNotNull('open_device_id') : collect();
         $issued = $employee->devices()->where('is_active', true)->issuedOpen()->get();
 
+        // Staff who are inside here must give the check-out code first (Administrators may go on without it).
+        if ($this->needsCode($entry, $employee)) {
+            return view('entry.staff.checkout-code', [
+                'employee' => $employee,
+                'entry' => $entry,
+                'attemptsLeft' => max(0, 5 - (int) $entry->code_failures),
+            ]);
+        }
+
         $leftReasons = self::LEFT_REASONS;
 
         return view('entry.staff.checkout-show', compact('employee', 'entry', 'wrongPlace', 'onEntry', 'issued', 'leftReasons'));
@@ -78,6 +95,11 @@ class StaffCheckoutController extends Controller
 
     public function store(Request $request, Employee $employee)
     {
+        // Step one of check-out: the check-out code.
+        if ($request->input('step') === 'code') {
+            return $this->verifyCode($request, $employee);
+        }
+
         $data = $request->validate([
             'codes' => 'required|array|min:1',
             'codes.*' => 'string|max:60',
@@ -87,6 +109,14 @@ class StaffCheckoutController extends Controller
 
         $entry = StaffEntry::with('devices.device')
             ->where('employee_id', $employee->id)->whereNull('checked_out_at')->first();
+
+        // The devices are only released once the code has been given (or an Administrator is signed in).
+        if ($this->needsCode($entry, $employee)) {
+            return redirect()->route('entry.staff-out.show', $employee);
+        }
+
+        $bypassed = $entry && $entry->location === $this->location() && $entry->checkout_code
+            && ! $this->isVerified($employee->id);
 
         // Only an entry made at this checkpoint can be closed here.
         $onEntry = ($entry && $entry->location === $this->location())
@@ -166,9 +196,16 @@ class StaffCheckoutController extends Controller
                     'checked_out_at' => now(),
                     'checked_out_by' => $request->user()->id,
                     'open_employee_id' => null,
+                    'open_checkout_code' => null,
                 ]);
             }
         });
+
+        session()->forget("staff_out_ok.{$employee->id}");
+
+        if ($bypassed) {
+            AuditLog::record('staff_code_bypassed', "Checked out {$employee->name} without the check-out code (Administrator).", ['employee_id' => $employee->id]);
+        }
 
         $message = "{$employee->name}: check-out recorded.";
         if ($leftRows->isNotEmpty()) {
@@ -202,5 +239,101 @@ class StaffCheckoutController extends Controller
         abort_if($employee === null, 404);
 
         return view('entry.staff.issued-slip', compact('issuedRows', 'entryRows', 'employee'));
+    }
+
+    // ---- Check-out code ----------------------------------------------------------------------
+
+    // The code was given for this person a moment ago (valid for 10 minutes, on this browser only).
+    private function isVerified(int $employeeId): bool
+    {
+        return (int) session("staff_out_ok.{$employeeId}", 0) > time();
+    }
+
+    private function markVerified(int $employeeId): void
+    {
+        session()->put("staff_out_ok.{$employeeId}", now()->addMinutes(10)->timestamp);
+    }
+
+    // Someone inside at this checkpoint needs the code. An Administrator may go on without it (lost ticket, no phone).
+    private function needsCode(?StaffEntry $entry, Employee $employee): bool
+    {
+        return $entry !== null
+            && $entry->location === $this->location()
+            && $entry->checkout_code !== null
+            && ! auth()->user()->hasRole('Administrator')
+            && ! $this->isVerified($employee->id);
+    }
+
+    // The code typed on the code screen (after the ticket was scanned, or the name searched).
+    private function verifyCode(Request $request, Employee $employee)
+    {
+        $request->validate(['checkout_code' => 'required|string|max:10'], ['checkout_code.required' => 'Type the check-out code.']);
+
+        $entry = StaffEntry::where('employee_id', $employee->id)->whereNull('checked_out_at')->first();
+        if (! $entry || ! $entry->checkout_code) {
+            return redirect()->route('entry.staff-out.show', $employee);
+        }
+
+        if ($entry->code_locked_at) {
+            return back()->withErrors(['checkout_code' => 'This entry is locked after 5 wrong codes. Ask an Administrator to check this person out.']);
+        }
+
+        $key = 'staff-code:' . $request->user()->id;
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            return back()->withErrors(['checkout_code' => 'Too many wrong codes. Wait a few minutes, or ask an Administrator.']);
+        }
+
+        $typed = strtoupper(preg_replace('/\s+/', '', (string) $request->input('checkout_code')));
+
+        if (! hash_equals($entry->checkout_code, $typed)) {
+            RateLimiter::hit($key, 300);
+
+            $failures = (int) $entry->code_failures + 1;
+            $locked = $failures >= 5;
+            $entry->forceFill(['code_failures' => $failures, 'code_locked_at' => $locked ? now() : null])->save();
+
+            AuditLog::record(
+                $locked ? 'staff_code_locked' : 'staff_code_wrong',
+                $locked ? "Check-out of {$employee->name} locked after 5 wrong codes." : "Wrong check-out code for {$employee->name} (try {$failures} of 5).",
+                ['employee_id' => $employee->id, 'entry_id' => $entry->id]
+            );
+
+            return back()->withErrors(['checkout_code' => $locked
+                ? 'Wrong code. This entry is now locked: ask an Administrator to check this person out.'
+                : 'Wrong code. ' . (5 - $failures) . ' ' . (5 - $failures === 1 ? 'try' : 'tries') . ' left.']);
+        }
+
+        RateLimiter::clear($key);
+        $entry->forceFill(['code_failures' => 0])->save();
+        $this->markVerified($employee->id);
+
+        return redirect()->route('entry.staff-out.show', $employee);
+    }
+
+    // The code typed on the start screen, with no ticket scanned: it names the entry.
+    private function openByCode(Request $request, string $typed)
+    {
+        $key = 'staff-code:' . $request->user()->id;
+
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            return redirect()->route('entry.staff-out.start')
+                ->withErrors(['code' => 'Too many wrong codes. Wait a few minutes, or ask an Administrator.']);
+        }
+
+        $entry = StaffEntry::whereNull('checked_out_at')->where('checkout_code', $typed)->first();
+
+        if (! $entry || $entry->code_locked_at) {
+            RateLimiter::hit($key, 300);
+            AuditLog::record('staff_code_wrong', 'Typed a staff check-out code that matched no open entry, or a locked one.', ['code' => $typed]);
+
+            return redirect()->route('entry.staff-out.start')->withErrors(['code' => $entry
+                ? 'That entry is locked after 5 wrong codes. Ask an Administrator to check this person out.'
+                : 'That code does not match anyone who is inside. Check it and try again.']);
+        }
+
+        RateLimiter::clear($key);
+        $this->markVerified($entry->employee_id);
+
+        return redirect()->route('entry.staff-out.show', $entry->employee_id);
     }
 }

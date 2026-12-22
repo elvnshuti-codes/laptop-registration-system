@@ -9,7 +9,7 @@
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-danger text-white py-3">
                 <h4 class="mb-0">Staff check-out</h4>
-                <small class="opacity-75">Scan the staff ticket, or search for the employee.</small>
+                <small class="opacity-75">Scan the staff ticket and type the code, or just type the code.</small>
             </div>
             <div class="card-body p-4">
 
@@ -32,8 +32,18 @@
                     </div>
                 </form>
 
+                <form method="GET" action="{{ route('entry.staff-out.start') }}" class="mb-4">
+                    <label for="code" class="form-label fw-semibold">Or type the check-out code</label>
+                    <div class="input-group input-group-lg">
+                        <input type="text" id="code" name="code" class="form-control font-monospace text-uppercase"
+                               placeholder="e.g. K482" maxlength="6" autocomplete="off">
+                        <button class="btn btn-danger" type="submit">Go</button>
+                    </div>
+                    <div class="form-text">The code on the staff ticket, or in the SMS on the staff member's phone. It goes straight to scanning the devices.</div>
+                </form>
+
                 <form method="GET" action="{{ route('entry.staff-out.start') }}">
-                    <label for="q" class="form-label fw-semibold">Or search by name or staff ID</label>
+                    <label for="q" class="form-label fw-semibold">Or search by name or staff ID <span class="text-muted fw-normal">(the code is asked next)</span></label>
                     <div class="input-group">
                         <input type="text" id="q" name="q" class="form-control" value="{{ $q }}" placeholder="e.g. Nshuti">
                         <button class="btn btn-outline-primary" type="submit">Search</button>

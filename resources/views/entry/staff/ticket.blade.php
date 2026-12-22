@@ -4,6 +4,9 @@
 
 @section('content')
 @include('layouts._thermal')
+<style>
+    .slip .slip-bigcode { font-size: 34pt; font-weight: 800; letter-spacing: 5px; text-align: center; font-family: monospace; border: 2px solid #000; border-radius: 3mm; padding: 1mm 0; margin: 1mm 0 2mm; }
+</style>
 @php
     // An open entry lists only the devices still inside; a closed entry lists everything it carried.
     $rows = $entry->checked_out_at
@@ -23,6 +26,9 @@
         <button type="button" class="btn btn-primary btn-lg" onclick="window.print()">Print ticket</button>
         <a href="{{ route('entry.staff.index') }}" class="btn btn-outline-secondary btn-lg">Next check-in</a>
     </div>
+    @if ($entry->phone)
+        <div class="small mt-2">Details and check-out code sent by SMS to {{ substr($entry->phone, 0, 7) }}&hellip;{{ substr($entry->phone, -3) }} <span class="text-muted">(written to the log until the SMS service is connected).</span></div>
+    @endif
     <div class="text-muted small mt-2">Prints on the 80 mm roll: receipt printer, paper 80 mm, margins None, headers and footers off.</div>
 </div>
 
@@ -58,12 +64,17 @@
     {{-- The token is only a barcode: the code is never printed as text. --}}
     <svg id="token-barcode" class="slip-barcode" style="margin-top:3mm"></svg>
 
+    @if ($entry->checkout_code)
+        <div class="slip-label text-center" style="margin-top:2mm">Check-out code</div>
+        <div class="slip-bigcode">{{ $entry->checkout_code }}</div>
+    @endif
+
     <div style="font-size:8.5pt">
         {{ ucfirst($entry->location) }} &middot; First in {{ $entry->checked_in_at->format('d M Y H:i') }}<br>
         Officer: {{ $entry->checkedInBy->name }}
     </div>
 
-    <div class="slip-foot"><strong>Keep this ticket. Show it when you leave.</strong></div>
+    <div class="slip-foot"><strong>Keep this ticket. To leave, scan it and type the code, or type the code.</strong></div>
 </div>
 @endsection
 

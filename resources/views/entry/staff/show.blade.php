@@ -144,6 +144,15 @@
                             <div id="scan-msg" class="small mt-2"></div>
                         </div>
 
+                        <div class="mb-3">
+                            <label for="phone" class="form-label fw-semibold">
+                                Staff mobile number
+                                <span class="text-muted fw-normal">(the ticket details and the check-out code are sent here)</span>
+                            </label>
+                            <input type="tel" id="phone" name="phone" class="form-control form-control-lg" inputmode="tel"
+                                   value="{{ old('phone', $open?->phone ?? $employee->phone) }}" placeholder="e.g. 0772 123456" autocomplete="off" required>
+                        </div>
+
                         <div class="d-grid gap-2 mb-4">
                             @foreach ($devices as $device)
                                 @php

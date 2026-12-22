@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Employee;
 use App\Support\Checkpoint;
+use App\Support\Phone;
+use App\Support\Sms;
 use App\Models\StaffDeviceRequest;
 use App\Models\StaffEntry;
 use Illuminate\Database\QueryException;
@@ -104,7 +106,16 @@ class StaffEntryController extends Controller
         $data = $request->validate([
             'codes' => 'required|array|min:1',
             'codes.*' => 'string|max:60',
-        ], ['codes.required' => 'Scan at least one device sticker.']);
+            'phone' => 'required|string|max:25',
+        ], [
+            'codes.required' => 'Scan at least one device sticker.',
+            'phone.required' => "Enter the staff member's mobile number: the ticket details and the check-out code are sent to it.",
+        ]);
+
+        $phone = Phone::normalize($data['phone']);
+        if ($phone === null) {
+            return back()->withInput()->withErrors(['phone' => 'That mobile number is not valid. Example: 0772 123456 or +256 772 123456.']);
+        }
 
         // Only scanned stickers count: each code must be the sticker of one of this employee's active devices.
         $codes = array_values(array_unique(array_map(fn ($code) => strtoupper(trim($code)), $data['codes'])));
@@ -182,11 +193,14 @@ class StaffEntryController extends Controller
         }
 
         try {
-            $entry = DB::transaction(function () use ($request, $employee, $devices, $covered, $open) {
+            $entry = DB::transaction(function () use ($request, $employee, $devices, $covered, $open, $phone) {
                 // Carried over from an earlier day: yesterday's ticket expires and a new one (new barcode) is issued.
                 if ($open && ! $open->checked_in_at->isToday()) {
                     $open->forceFill(['token' => 'ST-' . Str::upper(Str::random(10))])->save();
                 }
+
+                // A new entry gets its check-out code now; it keeps the same code for as long as it stays open.
+                $code = $open ? null : StaffEntry::freshCode($employee->id);
 
                 $entry = $open ?: StaffEntry::create([
                     'token' => 'ST-' . Str::upper(Str::random(10)),
@@ -195,7 +209,27 @@ class StaffEntryController extends Controller
                     'location' => $this->location(),
                     'checked_in_by' => $request->user()->id,
                     'checked_in_at' => now(),
+                    'checkout_code' => $code,
+                    'open_checkout_code' => $code,
+                    'phone' => $phone,
                 ]);
+
+                // An entry opened before check-out codes existed gets one now, and the phone is kept current.
+                $updates = [];
+                if (! $entry->checkout_code) {
+                    $fresh = StaffEntry::freshCode($employee->id);
+                    $updates['checkout_code'] = $fresh;
+                    $updates['open_checkout_code'] = $fresh;
+                }
+                if ($entry->phone !== $phone) {
+                    $updates['phone'] = $phone;
+                }
+                if ($updates) {
+                    $entry->forceFill($updates)->save();
+                }
+                if ($employee->phone !== $phone) {
+                    $employee->forceFill(['phone' => $phone])->save();
+                }
 
                 $usedRequestIds = [];
                 foreach ($devices as $device) {
@@ -247,6 +281,9 @@ class StaffEntryController extends Controller
             throw $e;
         }
 
+        // Every detail on the ticket goes to the staff member's phone, with the check-out code.
+        $this->sendPass($entry->fresh(['employee', 'devices.device']));
+
         $message = $open
             ? "{$devices->count()} device(s) added to {$employee->name}'s entry. Devices left inside earlier stay on it, and all of them can be checked out together."
             : "{$employee->name} checked in with {$devices->count()} device(s).";
@@ -258,5 +295,24 @@ class StaffEntryController extends Controller
     public function ticket(StaffEntry $entry)
     {
         return view('entry.staff.ticket', ['entry' => $entry->load(['employee', 'devices.device', 'checkedInBy'])]);
+    }
+
+    // The ticket's details are sent to the staff member's phone. Written to the log until the SMS service is connected.
+    private function sendPass(StaffEntry $entry): void
+    {
+        try {
+            if (! $entry->phone) {
+                return;
+            }
+
+            $devices = $entry->devices->filter(fn ($row) => $row->open_device_id)
+                ->map(fn ($row) => $row->device->label())->implode('; ');
+
+            Sms::send($entry->phone, 'UNBS staff pass: ' . $entry->employee->name . ' (' . $entry->employee->employee_id_number . '). '
+                . ucfirst($entry->location) . ', in ' . $entry->checked_in_at->format('d M Y H:i') . '. Devices: ' . $devices
+                . '. Check-out code: ' . $entry->checkout_code . '. Show the ticket or give this code when leaving. Keep it private.');
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 }

@@ -3,106 +3,76 @@
 @section('title', 'Items Returned')
 
 @section('content')
-<style>
-    @media print {
-        .navbar, .no-print, .alert { display: none !important; }
-        body { background: #fff !important; }
-        .receipt-card { box-shadow: none !important; border: 2px dashed #000 !important; }
-    }
-</style>
+@include('layouts._thermal')
 
-<div class="row justify-content-center">
-    <div class="col-md-8 col-lg-6">
+<div class="no-print text-center mb-3">
+    <div class="d-flex gap-2 justify-content-center flex-wrap">
+        <button type="button" class="btn btn-primary btn-lg" onclick="window.print()">Print Receipt</button>
+        <a href="{{ route($cp . '.done', $visit) }}" class="btn btn-outline-secondary btn-lg">Continue</a>
+    </div>
+    <div class="text-muted small mt-2">Prints on the 80 mm roll: receipt printer, paper 80 mm, margins None, headers and footers off.</div>
+</div>
 
-        <div class="card receipt-card shadow border-0">
-            <div class="card-header bg-dark text-white py-3 text-center">
-                <h5 class="mb-0">UNBS &middot; Items Returned</h5>
+<div class="slip">
+    <div class="slip-head">
+        <img src="{{ asset('images/unbs-logo.png') }}" alt="UNBS">
+        <div>
+            <div class="slip-org">UNBS</div>
+            <div class="slip-title">Items returned</div>
+        </div>
+    </div>
+
+    <div class="slip-row"><span>Visitor</span><span class="v">{{ $visit->name }}</span></div>
+    <div class="slip-row"><span>Visit code</span><span class="v" style="font-family:monospace">{{ $visit->visit_code }}</span></div>
+    <div class="slip-row"><span>Visitor card</span><span class="v">{{ $visit->visitor_card_number }}</span></div>
+    <div class="slip-row"><span>Checked out</span><span class="v">{{ \Carbon\Carbon::parse($visit->gate_checked_out_at)->format('d M Y, H:i') }}</span></div>
+
+    @if ($visit->security)
+        <div class="slip-box">
+            <div class="slip-label">Security officer</div>
+            <div>
+                {{ $visit->security->force }} &middot; {{ $visit->security->officer_rank }}
+                &mdash; protecting {{ $visit->security->vip_name }} ({{ $visit->security->vip_title }})
             </div>
+        </div>
+    @endif
 
-            <div class="card-body p-4">
-                <table class="table table-borderless table-sm mb-3">
-                    <tr>
-                        <th class="text-muted fw-normal">Visitor</th>
-                        <td class="fw-semibold">{{ $visit->name }}</td>
-                    </tr>
-                    <tr>
-                        <th class="text-muted fw-normal">Visit code</th>
-                        <td class="font-monospace">{{ $visit->visit_code }}</td>
-                    </tr>
-                    <tr>
-                        <th class="text-muted fw-normal">Visitor card</th>
-                        <td>{{ $visit->visitor_card_number }}</td>
-                    </tr>
-                    <tr>
-                        <th class="text-muted fw-normal">Checked out</th>
-                        <td>{{ \Carbon\Carbon::parse($visit->gate_checked_out_at)->format('d M Y, H:i') }}</td>
-                    </tr>
-                </table>
-
-                @if ($visit->security)
-                    <div class="small text-uppercase text-muted mb-1">Security officer</div>
-                    <div class="mb-3">
-                        {{ $visit->security->force }} &middot; {{ $visit->security->officer_rank }}
-                        &mdash; protecting {{ $visit->security->vip_name }} ({{ $visit->security->vip_title }})
-                    </div>
-                @endif
-
-                @if ($visit->arms->isNotEmpty())
-                    <div class="small text-uppercase text-muted mb-1">Arms</div>
-                    <ul class="list-unstyled mb-3">
-                        @foreach ($visit->arms as $arm)
-                            <li class="mb-2">
-                                <div>{{ $arm->summary() }}</div>
-                                @if ($arm->returned_at)
-                                    <div class="small text-success">
-                                        &#10003; Returned {{ $arm->returned_at->format('d M Y, H:i') }}
-                                        &middot; {{ $arm->returner?->name }}
-                                    </div>
-                                @else
-                                    <div class="small text-danger">
-                                        &#10007; Not returned: {{ $arm->not_returned_reason }}
-                                        &middot; recorded by {{ $arm->returner?->name }}
-                                    </div>
-                                @endif
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-
-                @if ($visit->leftItems->isNotEmpty())
-                    <div class="small text-uppercase text-muted mb-1">Belongings</div>
-                    <ul class="list-unstyled mb-3">
-                        @foreach ($visit->leftItems as $item)
-                            <li class="mb-2">
-                                <div>{{ $item->quantity }} &times; {{ $item->colour }} {{ $item->item_name }}</div>
-                                @if ($item->returned_at)
-                                    <div class="small text-success">
-                                        &#10003; Returned {{ $item->returned_at->format('d M Y, H:i') }}
-                                        &middot; {{ $item->returner?->name }}
-                                    </div>
-                                @else
-                                    <div class="small text-danger">
-                                        &#10007; Not returned: {{ $item->not_returned_reason }}
-                                        &middot; recorded by {{ $item->returner?->name }}
-                                    </div>
-                                @endif
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-
-                <div class="row mt-4 pt-3 border-top small text-muted">
-                    <div class="col-6">Visitor signature:<br><br>______________________</div>
-                    <div class="col-6">Gate officer: <strong class="text-dark">{{ auth()->user()->name }}</strong></div>
+    @if ($visit->arms->isNotEmpty())
+        <div class="slip-box">
+            <div class="slip-label">Arms</div>
+            @foreach ($visit->arms as $arm)
+                <div style="margin-top:1.5mm">
+                    <div>{{ $arm->summary() }}</div>
+                    @if ($arm->returned_at)
+                        <div style="font-size:8.5pt">&#10003; Returned {{ $arm->returned_at->format('d M Y, H:i') }} &middot; {{ $arm->returner?->name }}</div>
+                    @else
+                        <div style="font-size:8.5pt"><strong>&#10007; NOT RETURNED:</strong> {{ $arm->not_returned_reason }} &middot; recorded by {{ $arm->returner?->name }}</div>
+                    @endif
                 </div>
-            </div>
+            @endforeach
         </div>
+    @endif
 
-        <div class="d-grid gap-2 mt-4 no-print">
-            <button type="button" class="btn btn-primary btn-lg" onclick="window.print()">Print Receipt</button>
-            <a href="{{ route($cp . '.done', $visit) }}" class="btn btn-outline-secondary">Continue</a>
+    @if ($visit->leftItems->isNotEmpty())
+        <div class="slip-box">
+            <div class="slip-label">Belongings</div>
+            @foreach ($visit->leftItems as $item)
+                <div style="margin-top:1.5mm">
+                    <div>{{ $item->quantity }} &times; {{ $item->colour }} {{ $item->item_name }}</div>
+                    @if ($item->returned_at)
+                        <div style="font-size:8.5pt">&#10003; Returned {{ $item->returned_at->format('d M Y, H:i') }} &middot; {{ $item->returner?->name }}</div>
+                    @else
+                        <div style="font-size:8.5pt"><strong>&#10007; NOT RETURNED:</strong> {{ $item->not_returned_reason }} &middot; recorded by {{ $item->returner?->name }}</div>
+                    @endif
+                </div>
+            @endforeach
         </div>
+    @endif
 
+    <div class="slip-foot" style="text-align:left">
+        <div class="slip-label">Visitor signature</div>
+        <div style="margin:6mm 0 2mm; border-bottom:1px solid #000"></div>
+        <div>Gate officer: <strong>{{ auth()->user()->name }}</strong></div>
     </div>
 </div>
 @endsection

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Employee;
 use App\Support\Checkpoint;
+use App\Support\Sms;
 use App\Models\StaffEntry;
 use App\Models\StaffEntryDevice;
 use App\Models\StaffIssueCheckout;
@@ -207,6 +208,9 @@ class StaffCheckoutController extends Controller
             AuditLog::record('staff_code_bypassed', "Checked out {$employee->name} without the check-out code (Administrator).", ['employee_id' => $employee->id]);
         }
 
+        // The staff member is told by SMS what left and what is still marked inside.
+        $this->sendCheckoutSms($employee, $entry, $onEntry, $issued, $codes, $leftRows);
+
         $message = "{$employee->name}: check-out recorded.";
         if ($leftRows->isNotEmpty()) {
             $message .= ' Still marked inside: ' . $leftRows->map(fn ($row) => $row->device->label())->implode(', ')
@@ -239,6 +243,32 @@ class StaffCheckoutController extends Controller
         abort_if($employee === null, 404);
 
         return view('entry.staff.issued-slip', compact('issuedRows', 'entryRows', 'employee'));
+    }
+
+    // Written to the log until the SMS service is connected.
+    private function sendCheckoutSms(Employee $employee, ?StaffEntry $entry, $onEntry, $issued, array $codes, $leftRows): void
+    {
+        try {
+            $phone = $entry?->phone ?: $employee->phone;
+            if (! $phone) {
+                return;
+            }
+
+            $out = collect($codes)
+                ->map(fn ($code) => ($onEntry->get($code)?->device ?? $issued->get($code))?->label())
+                ->filter()->implode('; ');
+
+            $text = 'UNBS: ' . $employee->name . ' checked out at ' . now()->format('d M Y H:i') . '. Devices out: ' . $out . '.';
+
+            if ($leftRows->isNotEmpty()) {
+                $text .= ' Still marked inside: '
+                    . $leftRows->map(fn ($row) => $row->device->label() . ' (' . $row->left_reason . ')')->implode('; ') . '.';
+            }
+
+            Sms::send($phone, $text);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     // ---- Check-out code ----------------------------------------------------------------------

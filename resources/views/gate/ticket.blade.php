@@ -113,12 +113,21 @@
         </div>
     @endif
 
+    @if ($visit->feedbackUrl())
+        <div class="slip-box" style="text-align:center">
+            <div class="slip-label">Rate your visit</div>
+            <div id="feedback-qr" data-url="{{ $visit->feedbackUrl() }}" style="width:28mm; height:28mm; margin:1mm auto"></div>
+            <div style="font-size:8pt">Scan with your phone after your visit</div>
+        </div>
+    @endif
+
     <div class="slip-foot">Keep this pass visible and return it at the gate when leaving.</div>
 </div>
 @endsection
 
 @section('scripts')
 <script src="{{ asset('js/JsBarcode.all.min.js') }}"></script>
+<script src="{{ asset('js/qrcode.js') }}"></script>
 <script>
     var el = document.getElementById('visit-barcode');
     JsBarcode(el, el.dataset.code, {
@@ -130,5 +139,17 @@
     });
     // Let the barcode shrink to the slip instead of running off it.
     el.setAttribute('preserveAspectRatio', 'none');
+
+    // The QR code carries the visitor's private feedback link.
+    var qrBox = document.getElementById('feedback-qr');
+    if (qrBox && window.qrcode) {
+        var qr = qrcode(0, 'M');
+        qr.addData(qrBox.dataset.url);
+        qr.make();
+        qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+        var svg = qrBox.querySelector('svg');
+        svg.style.width = '100%';
+        svg.style.height = '100%';
+    }
 </script>
 @endsection

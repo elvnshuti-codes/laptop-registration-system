@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class VisitorVisit extends Model
 {
@@ -56,6 +57,9 @@ class VisitorVisit extends Model
 
         static::creating(function (VisitorVisit $visit) {
             $visit->site ??= $visit->for_sample_reception ? 'sample_house' : 'standard_house';
+
+            // The private link (and QR code) the visitor uses to rate the visit.
+            $visit->feedback_token ??= Str::random(24);
         });
     }
 
@@ -161,6 +165,18 @@ class VisitorVisit extends Model
     public function vehicles(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(\App\Models\VisitVipVehicle::class);
+    }
+
+    // The visitor's ratings, once given.
+    public function feedback(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(\App\Models\VisitFeedback::class);
+    }
+
+    // The visitor's private feedback link, or null for an old visit that has none.
+    public function feedbackUrl(): ?string
+    {
+        return $this->feedback_token ? route('feedback.show', $this->feedback_token) : null;
     }
 
     public function detail(): \Illuminate\Database\Eloquent\Relations\HasOne

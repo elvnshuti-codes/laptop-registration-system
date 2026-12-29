@@ -12,6 +12,7 @@ use App\Models\VisitWaiver;
 use App\Models\VisitorBooking;
 use App\Models\VisitorVisit;
 use App\Models\VisitPurpose;
+use App\Support\VisitorSms;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -410,6 +411,9 @@ class GateController extends Controller
             return $visit;
         });
 
+        // The visitor gets the visit details by SMS (logged only until the SMS service is connected).
+        VisitorSms::checkedIn($visit);
+
         return redirect()
             ->route($rig ? 'rig.ticket' : 'gate.ticket', $visit)
             ->with('success', 'Visitor checked in successfully.');
@@ -603,6 +607,9 @@ class GateController extends Controller
                 'document_returned_at' => now(),
             ]);
         });
+
+        // A thank-you SMS with the time of exit and how long the visit lasted.
+        VisitorSms::checkedOut($visit);
 
         // Visitors who left things at the gate get a printable return receipt.
         if ($visit->leftItems->isNotEmpty() || $visit->arms->isNotEmpty()) {

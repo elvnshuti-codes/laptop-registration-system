@@ -26,14 +26,14 @@
                 <img src="{{ asset('images/unbs-logo.png') }}" alt="UNBS">
                 <div>
                     <div class="fb-org">Uganda National Bureau of Standards</div>
-                    <div class="small text-muted">Visitor feedback</div>
+                    <div class="small text-muted">@yield('subtitle', 'Visitor feedback')</div>
                 </div>
             </div>
             <div class="p-3 p-md-4">
                 @yield('content')
             </div>
         </div>
-        <div class="text-center small text-muted mt-3">Your answers are used only to improve our service.</div>
+        <div class="text-center small text-muted mt-3">@yield('footer', 'Your answers are used only to improve our service.')</div>
     </div>
 </div>
 </body>

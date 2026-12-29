@@ -241,3 +241,5 @@ require __DIR__ . '/audit.php';
 require __DIR__ . '/feedback.php';
 
 require __DIR__ . '/feedback-insights.php';
+
+require __DIR__ . '/delegation.php';

@@ -11,6 +11,7 @@ class ReportAccess
         'export reports' => ['CSV downloads', 'Download reports and records as CSV files.'],
         'view all workload' => ["All receptionists' workload", 'Without this, the person sees only their own figure.'],
         'view guard attendance' => ['Guard attendance report', 'Every security officer\'s duties: date, clock-in and clock-out, shift, time worked and present or absent.'],
+        'view feedback insights' => ['Visitor feedback insights', 'Scores, trends, weak points and comments from visitors, for the areas the person may see.'],
     ];
 
     // Which area's data the person may see in reports and records, and who may serve Rig visitors.

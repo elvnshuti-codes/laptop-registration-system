@@ -157,6 +157,9 @@
                 ->count();
             $insights[] = ['flat' => 'Items to verify', 'item' => 'Items to verify' . ($pendingItems ? " ({$pendingItems})" : ''), 'url' => route('gate.items.index'), 'active' => $on('gate.items.index', 'gate.items.approve')];
         }
+        if ($u->can('view feedback insights')) {
+            $insights[] = ['flat' => 'Feedback', 'item' => 'Visitor feedback', 'url' => route('feedbackinsights.index'), 'active' => $on('feedbackinsights.*')];
+        }
         if ($u->can('view gate items report')) {
             $insights[] = ['flat' => 'Items report', 'item' => 'Gate items report', 'url' => route('gate.items.report'), 'active' => $on('gate.items.report')];
         }

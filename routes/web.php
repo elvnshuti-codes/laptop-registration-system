@@ -243,3 +243,5 @@ require __DIR__ . '/feedback.php';
 require __DIR__ . '/feedback-insights.php';
 
 require __DIR__ . '/delegation.php';
+
+require __DIR__ . '/delegated-entry.php';

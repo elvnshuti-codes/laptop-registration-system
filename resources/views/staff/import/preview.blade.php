@@ -18,11 +18,13 @@
 
     $attention = collect($plan['report'])->where('outcome', '!=', 'matched')->values();
     $matched = collect($plan['report'])->where('outcome', 'matched')->values();
-    $nothingToDo = $c['create'] + $c['update'] + $c['devices'] === 0;
+    $nothingToDo = $c['create'] + $c['update'] + $c['devices'] === 0 && $c['leavers'] + $c['leavers_inside'] === 0;
 
     $cards = [
         ['New employees', $c['create'], 'primary'],
         ['Employees updated', $c['update'], 'secondary'],
+        ['Returning (reactivated)', $c['reactivate'], 'info'],
+        ['Not in the list', $c['leavers'] + $c['leavers_inside'], 'danger'],
         ['UNBS laptops linked', $c['devices'], 'success'],
         ['Need your review', $c['attention'], 'warning'],
         ['Rows skipped', $c['skipped'], 'dark'],
@@ -81,12 +83,10 @@
                                         <option value="none">No department (ignore this text)</option>
                                     </select>
                                 </td>
-                                </td>
                                 <td>
                                     <input type="text" name="map[{{ $i }}][new]" class="form-control form-control-sm"
                                            placeholder="e.g. Procurement and Disposal" maxlength="120" autocomplete="off">
                                 </td>
-                            </tr>   
                             </tr>
                         @endforeach
                     </tbody>
@@ -105,6 +105,50 @@
     <form method="POST" action="{{ route('staff.import.apply', $token) }}" class="mb-4"
           onsubmit="return confirm('Apply this import now?')">
         @csrf
+
+        @if ($c['leavers'] + $c['leavers_inside'] > 0)
+            <div class="card shadow-sm border-0 mb-3">
+                <div class="card-header bg-danger-subtle py-3">
+                    <h5 class="mb-0">In the system but not in this file ({{ $c['leavers'] + $c['leavers_inside'] }})</h5>
+                    <small>They may have left UNBS. Nobody is deleted: switching someone off only stops new check-ins. Their history stays.</small>
+                </div>
+                <div class="card-body">
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="deactivate_missing" value="1" id="deactivate_missing">
+                        <label class="form-check-label" for="deactivate_missing">
+                            <strong>This file is the complete staff list.</strong> Deactivate the {{ $c['leavers'] }} person(s) below who are not in it.
+                        </label>
+                    </div>
+                    <div class="small text-muted mb-2">Leave this unticked if the file holds only some of the staff.</div>
+
+                    <details>
+                        <summary class="fw-semibold">Show who would be deactivated</summary>
+                        <div class="table-responsive mt-2">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead><tr><th>Employee ID</th><th>Name</th><th>Department</th><th></th></tr></thead>
+                                <tbody>
+                                    @foreach ($plan['leavers'] as $l)
+                                        <tr>
+                                            <td class="font-monospace">{{ $l['id'] }}</td>
+                                            <td>{{ $l['name'] }}</td>
+                                            <td>{{ $l['department'] ?? '—' }}</td>
+                                            <td>
+                                                @if ($l['inside'])
+                                                    <span class="badge bg-warning text-dark">Inside now: will stay active</span>
+                                                @else
+                                                    <span class="badge bg-danger">Would be deactivated</span>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                </div>
+            </div>
+        @endif
+
         <button type="submit" class="btn btn-success btn-lg">Apply import</button>
         <a href="{{ route('staff.import.create') }}" class="btn btn-outline-secondary btn-lg">Cancel</a>
     </form>
@@ -193,6 +237,9 @@
                                 <span class="badge {{ $p['action'] === 'create' ? 'bg-primary' : 'bg-secondary' }}">
                                     {{ $p['action'] === 'create' ? 'Add' : 'Update' }}
                                 </span>
+                                @if ($p['reactivate'])
+                                    <span class="badge bg-info text-dark">Reactivate</span>
+                                @endif
                             </td>
                         </tr>
                     @endforeach

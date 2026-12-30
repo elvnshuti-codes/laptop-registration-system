@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Models\DepartmentAlias;
 use App\Models\Employee;
 use App\Models\StaffDevice;
+use App\Models\StaffEntry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -239,6 +240,8 @@ class StaffImportService
 
             $dept = $resolve($r['department'], 'Employee list');
 
+            $was = $existing['employees'][$r['id']] ?? null;
+
             $people[$r['id']] = [
                 'id' => $r['id'],
                 'row' => $r['row'],
@@ -248,8 +251,26 @@ class StaffImportService
                 'email' => filter_var($r['email'], FILTER_VALIDATE_EMAIL) ? $r['email'] : null,
                 'department' => $dept['name'],
                 'dept_key' => $dept['key'],
-                'action' => isset($existing['employees'][$r['id']]) ? 'update' : 'create',
+                'action' => $was !== null ? 'update' : 'create',
+                // Somebody switched off earlier who is on the list again.
+                'reactivate' => $was !== null && ($was['active'] ?? true) === false,
             ];
+        }
+
+        // People already in the system but not in this employee list: they may have left. Only worked out when an
+        // employee list was uploaded. TEMP- records are sorted out by hand and are never listed here.
+        $leavers = [];
+
+        if ($employeeRows !== []) {
+            foreach ($existing['employees'] as $id => $e) {
+                $id = (string) $id;
+
+                if (isset($people[$id]) || str_starts_with($id, 'TEMP-') || ($e['active'] ?? true) === false) {
+                    continue;
+                }
+
+                $leavers[] = ['id' => $id, 'name' => $e['name'], 'department' => $e['department'], 'inside' => (bool) ($e['inside'] ?? false)];
+            }
         }
 
         // 2. Everyone a laptop can be matched to: the employee list, plus employees already in the system.
@@ -413,10 +434,14 @@ class StaffImportService
             'flags' => $flags,
             'report' => $report,
             'skipped' => $skipped,
+            'leavers' => $leavers,
             'unknown_departments' => $this->unknownList($unknown),
             'counts' => [
                 'create' => count(array_filter($people, fn ($p) => $p['action'] === 'create')),
                 'update' => count(array_filter($people, fn ($p) => $p['action'] === 'update')),
+                'reactivate' => count(array_filter($people, fn ($p) => $p['reactivate'])),
+                'leavers' => count(array_filter($leavers, fn ($l) => ! $l['inside'])),
+                'leavers_inside' => count(array_filter($leavers, fn ($l) => $l['inside'])),
                 'devices' => count($devices),
                 'matched' => $by['matched'] ?? 0,
                 'attention' => ($by['similar'] ?? 0) + ($by['differ'] ?? 0) + ($by['confused'] ?? 0) + ($by['nomatch'] ?? 0),
@@ -515,11 +540,15 @@ class StaffImportService
     // ---------------------------------------------------------------- saving
 
     // Saves a plan: employees first, then their UNBS laptops, then the review flags.
-    public function apply(array $plan, int $userId): array
+    // $deactivateMissing: also switch off the people the plan lists as leavers (never anyone inside, never deleted).
+    public function apply(array $plan, int $userId, bool $deactivateMissing = false): array
     {
-        return DB::transaction(function () use ($plan, $userId) {
+        return DB::transaction(function () use ($plan, $userId, $deactivateMissing) {
             $created = 0;
             $updated = 0;
+            $reactivated = 0;
+            $deactivated = 0;
+            $notDeactivated = 0;
             $linked = 0;
             $notLinked = 0;
 
@@ -535,8 +564,13 @@ class StaffImportService
                         'position' => $position,
                         'department' => $p['department'],
                         'email' => $email,
+                        'is_active' => ($p['reactivate'] ?? false) ? true : null,
                     ], fn ($value) => $value !== null));
                     $updated++;
+
+                    if ($p['reactivate'] ?? false) {
+                        $reactivated++;
+                    }
                 } else {
                     Employee::create([
                         'employee_id_number' => $p['id'],
@@ -574,6 +608,28 @@ class StaffImportService
                 $linked++;
             }
 
+            if ($deactivateMissing) {
+                foreach ($plan['leavers'] ?? [] as $l) {
+                    $employee = Employee::where('employee_id_number', (string) $l['id'])->where('is_active', true)->first();
+
+                    if (! $employee) {
+                        continue;
+                    }
+
+                    // Checked again now: nobody who is inside, or holds an issued device, is switched off.
+                    $busy = StaffEntry::where('employee_id', $employee->id)->whereNull('checked_out_at')->exists()
+                        || $employee->devices()->issuedOpen()->exists();
+
+                    if ($busy) {
+                        $notDeactivated++;
+                        continue;
+                    }
+
+                    $employee->update(['is_active' => false]);
+                    $deactivated++;
+                }
+            }
+
             foreach ($plan['flags'] as $id => $notes) {
                 $employee = Employee::where('employee_id_number', (string) $id)->first();
 
@@ -590,6 +646,9 @@ class StaffImportService
             return [
                 'created' => $created,
                 'updated' => $updated,
+                'reactivated' => $reactivated,
+                'deactivated' => $deactivated,
+                'not_deactivated' => $notDeactivated,
                 'linked' => $linked,
                 'not_linked' => $notLinked,
                 'flagged' => count($plan['flags']),
@@ -607,6 +666,9 @@ class StaffImportService
             $owners[$device->employee->employee_id_number] = $device->asset_tag ?: $device->sticker_code;
         }
 
+        // Staff with an open entry right now.
+        $inside = StaffEntry::whereNull('checked_out_at')->pluck('employee_id')->flip();
+
         // Official department names and the other ways they are written (NML, F&A, ICT...).
         $departments = [];
 
@@ -620,8 +682,13 @@ class StaffImportService
 
         return [
             'departments' => $departments,
-            'employees' => Employee::get(['employee_id_number', 'name', 'department'])
-                ->mapWithKeys(fn ($e) => [$e->employee_id_number => ['name' => $e->name, 'department' => $e->department]])
+            'employees' => Employee::get(['id', 'employee_id_number', 'name', 'department', 'is_active'])
+                ->mapWithKeys(fn ($e) => [$e->employee_id_number => [
+                    'name' => $e->name,
+                    'department' => $e->department,
+                    'active' => (bool) $e->is_active,
+                    'inside' => $inside->has($e->id),
+                ]])
                 ->all(),
             'asset_tags' => StaffDevice::whereNotNull('asset_tag')->pluck('asset_tag')
                 ->mapWithKeys(fn ($tag) => [$tag => true])->all(),

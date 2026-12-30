@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\DepartmentAlias;
 use App\Services\StaffImportService;
@@ -29,6 +30,8 @@ class StaffImportController extends Controller
             'employees_file.required_without' => 'Choose the employee list, the laptop list, or both.',
             'laptops_file.required_without' => 'Choose the employee list, the laptop list, or both.',
         ]);
+
+        $this->clearOldPreviews();
 
         $token = (string) Str::uuid();
 
@@ -125,11 +128,29 @@ class StaffImportController extends Controller
             return redirect()->route('staff.import.create')->withErrors(['import' => $plan]);
         }
 
-        $result = $import->apply($plan, $request->user()->id);
+        $result = $import->apply($plan, $request->user()->id, $request->boolean('deactivate_missing'));
 
         Storage::deleteDirectory("staff-imports/{$token}");
 
         $message = "Import done: {$result['created']} employee(s) added, {$result['updated']} updated, {$result['linked']} UNBS laptop(s) linked.";
+
+        if ($result['reactivated'] > 0) {
+            $message .= " {$result['reactivated']} returning employee(s) reactivated.";
+        }
+
+        if ($result['deactivated'] > 0) {
+            $message .= " {$result['deactivated']} employee(s) not in the list were deactivated.";
+        }
+
+        if ($result['not_deactivated'] > 0) {
+            $message .= " {$result['not_deactivated']} not in the list were left active because they are inside or hold an issued device.";
+        }
+
+        AuditLog::record(
+            'staff_import_applied',
+            "Staff import applied by {$request->user()->name}: {$result['created']} added, {$result['updated']} updated, {$result['reactivated']} reactivated, {$result['deactivated']} deactivated, {$result['linked']} laptop(s) linked.",
+            $result
+        );
 
         if ($result['flagged'] > 0) {
             $message .= " {$result['flagged']} record(s) need your review (see the Needs review badges).";
@@ -160,6 +181,23 @@ class StaffImportController extends Controller
             report($e);
 
             return 'A file could not be read. Make sure it is a valid Excel (.xlsx) or CSV file.';
+        }
+    }
+
+    // Uploaded files that were never applied hold real staff data: they are removed after one day.
+    private function clearOldPreviews(): void
+    {
+        try {
+            foreach (Storage::directories('staff-imports') as $directory) {
+                $files = Storage::files($directory);
+                $newest = $files ? max(array_map(fn ($f) => Storage::lastModified($f), $files)) : 0;
+
+                if ($newest < now()->subDay()->timestamp) {
+                    Storage::deleteDirectory($directory);
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
         }
     }
 

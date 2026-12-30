@@ -179,6 +179,7 @@
         if ($u->can('manage users')) {
             $admin[] = ['group' => 'People and access', 'label' => 'Users', 'url' => route('users.index'), 'active' => $on('users.*')];
             $admin[] = ['group' => 'People and access', 'label' => 'Audit log', 'url' => route('audit.index'), 'active' => $on('audit.*')];
+            $admin[] = ['group' => 'People and access', 'label' => 'Delegated gadgets', 'url' => route('admin.delegations.index'), 'active' => $on('admin.delegations.*')];
         }
         if ($u->can('approve device requests')) {
             $pendingRequests = \App\Models\StaffDeviceRequest::where('status', 'pending')->count();

@@ -48,8 +48,10 @@
                     {{-- Inside today --}}
                     <div class="alert alert-warning">
                         Checked in at {{ ucfirst($open->location) }} since {{ $open->checked_in_at->format('d M H:i') }}.
+                        @if (auth()->user()->hasRole('Administrator'))
                         <a href="{{ route('entry.staff.ticket', $open) }}" class="alert-link">Open the ticket</a>
                         &middot;
+                        @endif
                         <a href="{{ route('entry.staff-out.show', $employee) }}" class="alert-link">Check out</a>
                         <div class="small mt-1">Scan more devices below to add them to this entry.</div>
 

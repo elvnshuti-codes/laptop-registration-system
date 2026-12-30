@@ -83,7 +83,7 @@ Route::middleware(['auth', 'force.password.change', 'permission:manage staff ent
     Route::get('/', [StaffEntryController::class, 'index'])->name('index');
     Route::get('/employees/{employee}', [StaffEntryController::class, 'show'])->name('show');
     Route::post('/employees/{employee}', [StaffEntryController::class, 'store'])->name('store');
-    Route::get('/entries/{entry}', [StaffEntryController::class, 'ticket'])->name('ticket');
+    Route::get('/entries/{entry}', [\App\Http\Controllers\StaffTicketController::class, 'show'])->name('ticket');
 });   
 
 // --- Reception, Standard House (Checkpoint 3) ---
@@ -245,3 +245,5 @@ require __DIR__ . '/feedback-insights.php';
 require __DIR__ . '/delegation.php';
 
 require __DIR__ . '/delegated-entry.php';
+
+require __DIR__ . '/delegation-admin.php';

@@ -21,6 +21,13 @@
     </div>
 @endif
 
+@if ($isReprint)
+    <div class="alert alert-info text-center no-print">
+        <strong>Reprint no. {{ $entry->reprint_count }}.</strong> This ticket is marked as a reprint with your name and the time.
+        Take back and destroy any older ticket.
+    </div>
+@endif
+
 <div class="no-print text-center mb-3">
     <div class="d-flex gap-2 justify-content-center flex-wrap">
         <button type="button" class="btn btn-primary btn-lg" onclick="window.print()">Print ticket</button>
@@ -73,6 +80,13 @@
         {{ ucfirst($entry->location) }} &middot; First in {{ $entry->checked_in_at->format('d M Y H:i') }}<br>
         Officer: {{ $entry->checkedInBy->name }}
     </div>
+
+    @if ($entry->reprint_count > 0 && $reprintedBy)
+        <div style="font-size:8.5pt; font-weight:700; border-top:1px dashed #000; margin-top:2mm; padding-top:1mm">
+            REPRINT no. {{ $entry->reprint_count }}<br>
+            By {{ $reprintedBy->name }}, {{ $reprintedAt?->format('d M Y H:i') }}
+        </div>
+    @endif
 
     <div class="slip-foot"><strong>Keep this ticket. To leave, scan it and type the code, or type the code.</strong></div>
 </div>

@@ -5,6 +5,10 @@
 @section('content')
 <div class="row justify-content-center">
     <div class="col-lg-9">
+        @if ($errors->has('ticket'))
+            <div class="alert alert-danger">{{ $errors->first('ticket') }}</div>
+        @endif
+
         <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-dark text-white py-3">
                 <h4 class="mb-0">Staff devices: check in</h4>
@@ -42,6 +46,8 @@
             </div>
         </div>
 
+        @php $isAdmin = auth()->user()->hasRole('Administrator'); @endphp
+
         <div class="card shadow-sm border-0">
             <div class="card-header bg-light py-3 fw-semibold">Staff currently inside ({{ $inside->count() }})</div>
             @if ($inside->isEmpty())
@@ -63,9 +69,16 @@
                                                 <span class="font-monospace text-muted">{{ $row->device->sticker_code }}</span></div>
                                         @endforeach
                                     </td>
-                                    <td class="small">{{ $entry->checked_in_at->format('d M H:i') }}</td>
+                                    <td class="small">{{ $entry->checked_in_at->format('d M H:i') }}
+                                        @if ($entry->reprint_count > 0)
+                                            <div class="text-danger">Reprinted {{ $entry->reprint_count }}&times;</div>
+                                        @endif
+                                    </td>
                                     <td class="text-end">
-                                        <a href="{{ route('entry.staff.ticket', $entry) }}" class="btn btn-sm btn-outline-dark">Ticket</a>
+                                        {{-- The ticket carries the check-out code: Administrator only. --}}
+                                        @if ($isAdmin)
+                                            <a href="{{ route('entry.staff.ticket', $entry) }}" class="btn btn-sm btn-outline-dark">Reprint ticket</a>
+                                        @endif
                                     </td>
                                 </tr>
                             @endforeach
